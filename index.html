@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" class="mb-active">
+<html lang="en" class="mb-active">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,12 +16,12 @@
 </style>
 </head>
 <body>
-<main id="mb-stage" aria-label="Microban 棋盘">
-  <canvas id="gameCanvas" aria-label="游戏棋盘"></canvas>
+<main id="mb-stage" aria-label="Microban board">
+  <canvas id="gameCanvas" aria-label="Game board"></canvas>
   <div id="mb-start" class="mb-ui">
-    <p role="status">正在加载原版 PuzzleScript 引擎…</p>
-    <button type="button" hidden>重试</button>
-    <a hidden>打开原网页</a>
+    <p role="status">Loading the original PuzzleScript engine…</p>
+    <button type="button" hidden>Retry</button>
+    <a hidden>Open original game</a>
   </div>
 </main>
 <script src="https://auroriax.github.io/PuzzleScript/js/scripts_play_compiled.js"></script>
@@ -47,7 +47,7 @@
           if (!response.ok) throw new Error(`GitHub HTTP ${response.status}`);
           const gameFile = (await response.json()).files?.["script.txt"];
           if (gameFile?.content && !gameFile.truncated) return gameFile.content;
-          if (!gameFile?.raw_url) throw new Error("原版关卡源不可用");
+          if (!gameFile?.raw_url) throw new Error("Original level source is unavailable");
           const raw = await fetch(gameFile.raw_url, {signal:AbortSignal.timeout(15000)});
           if (!raw.ok) throw new Error(`GitHub HTTP ${raw.status}`);
           return raw.text();
@@ -87,7 +87,7 @@
     const splashRetry = splash.querySelector("button");
     const splashLink = splash.querySelector("a");
     if (typeof engine.compile !== "function") {
-      splashText.textContent = "PuzzleScript 引擎加载失败。";
+      splashText.textContent = "The PuzzleScript engine could not load.";
       splashRetry.onclick = () => location.reload();
       splashRetry.hidden = false;
       splashLink.href = sourceURL(0);
@@ -188,23 +188,23 @@
       return element;
     }
 
-    const dock = add("nav", document.body, {id:"mb-controls", class:"mb-ui", "aria-label":"游戏控制"});
+    const dock = add("nav", document.body, {id:"mb-controls", class:"mb-ui", "aria-label":"Game controls"});
     const fit = add("div", stage, {id:"mb-fit", class:"mb-ui", hidden:""});
     const continuation = add("div", stage, {id:"mb-continue", class:"mb-ui", hidden:""});
-    button(continuation, "继续", () => engine.nextLevel());
+    button(continuation, "Continue", () => engine.nextLevel());
     const message = add("p", stage, {id:"mb-message", class:"mb-ui", role:"status", hidden:""});
-    const pad = add("div", stage, {id:"mb-pad", class:"mb-ui", role:"group", "aria-label":"浮动方向键", hidden:""});
+    const pad = add("div", stage, {id:"mb-pad", class:"mb-ui", role:"group", "aria-label":"Floating D-pad", hidden:""});
     const dialog = add("dialog", document.body, {id:"mb-picker", class:"mb-ui", "aria-labelledby":"mb-label"});
     const heading = add("div", dialog, {class:"mb-row"});
-    add("h2", heading, {id:"mb-label", text:"选择关卡"});
-    button(heading, "关闭", () => dialog.close());
-    const tabs = add("nav", dialog, {"aria-label":"切换 Microban 篇目"});
+    add("h2", heading, {id:"mb-label", text:"Select a Level"});
+    button(heading, "Close", () => dialog.close());
+    const tabs = add("nav", dialog, {"aria-label":"Choose a Microban collection"});
     const details = add("p", dialog, {role:"status"});
     const cards = add("div", dialog, {id:"mb-cards"});
     const pagination = add("div", dialog, {id:"mb-page", class:"mb-row"});
-    const prev = button(pagination, "上一页", () => navigatePage(page - 1));
-    const selectPage = add("select", pagination, {"aria-label":"页码"});
-    const next = button(pagination, "下一页", () => navigatePage(page + 1));
+    const prev = button(pagination, "Previous", () => navigatePage(page - 1));
+    const selectPage = add("select", pagination, {"aria-label":"Page number"});
+    const next = button(pagination, "Next", () => navigatePage(page + 1));
     selectPage.onchange = () => navigatePage(Number(selectPage.value));
 
     let zoom = 1;
@@ -267,27 +267,27 @@
     function syncPad() {
       pad.hidden = !settings.visible;
       toggle.setAttribute("aria-pressed", String(settings.visible));
-      lock.textContent = settings.locked ? "解锁" : "锁定";
+      lock.textContent = settings.locked ? "Unlock" : "Lock";
       lock.setAttribute("aria-pressed", String(settings.locked));
       grip.disabled = settings.locked;
       positionPad();
     }
-    button(dock, "Undo", undo, {"aria-label":"Undo 撤回"});
-    button(dock, "Restart", restart, {"aria-label":"Restart 重开"});
-    const selectLevel = button(dock, "Select Level", openPicker, {"aria-label":"Select Level 选关"});
+    button(dock, "Undo", undo, {"aria-label":"Undo"});
+    button(dock, "Restart", restart, {"aria-label":"Restart"});
+    const selectLevel = button(dock, "Select Level", openPicker, {"aria-label":"Select Level"});
     const toggle = button(dock, "D-pad", () => {
       settings.visible = !settings.visible; write("pad", settings); syncPad();
     });
-    button(fit, "缩放回正", resetView);
-    button(pad, "撤回", undo, {"data-small":""});
-    button(pad, "↑", () => move(0), {"aria-label":"上"});
-    button(pad, "重开", restart, {"data-small":""});
-    button(pad, "←", () => move(1), {"aria-label":"左"});
+    button(fit, "Reset Zoom", resetView);
+    button(pad, "Undo", undo, {"data-small":""});
+    button(pad, "↑", () => move(0), {"aria-label":"Up"});
+    button(pad, "Restart", restart, {"data-small":""});
+    button(pad, "←", () => move(1), {"aria-label":"Left"});
     add("span", pad, {"aria-hidden":"true"});
-    button(pad, "→", () => move(3), {"aria-label":"右"});
-    const grip = button(pad, "拖动", null, {id:"mb-grip", "data-small":"", "aria-label":"拖动方向键至所需位置"});
-    button(pad, "↓", () => move(2), {"aria-label":"下"});
-    const lock = button(pad, "锁定", () => {
+    button(pad, "→", () => move(3), {"aria-label":"Right"});
+    const grip = button(pad, "Drag", null, {id:"mb-grip", "data-small":"", "aria-label":"Drag to move the D-pad"});
+    button(pad, "↓", () => move(2), {"aria-label":"Down"});
+    const lock = button(pad, "Lock", () => {
       settings.locked = !settings.locked; write("pad", settings); syncPad();
     }, {"data-small":""});
     let drag;
@@ -364,11 +364,11 @@
     function loadPreviewEngine(signal) {
       return new Promise((resolve, reject) => {
         const iframe = add("iframe", document.body, {
-          tabindex:"-1", "aria-hidden":"true", title:"原版关卡预览",
+          tabindex:"-1", "aria-hidden":"true", title:"Original level preview",
           style:"position:fixed;width:600px;height:400px;left:-10000px;top:0"
         });
         frame = iframe;
-        const timer = setTimeout(() => finish(null, new Error("预览加载超时")), 12000);
+        const timer = setTimeout(() => finish(null, new Error("Level preview timed out")), 12000);
         const abort = () => finish(null, new DOMException("Aborted", "AbortError"));
         function finish(source, error) {
           clearTimeout(timer);
@@ -380,7 +380,7 @@
         signal.addEventListener("abort", abort, {once:true});
         iframe.onload = () => {
           const source = iframe.contentWindow;
-          if (typeof source?.compile !== "function") finish(null, new Error("预览引擎加载失败"));
+          if (typeof source?.compile !== "function") finish(null, new Error("The preview engine could not load"));
           else finish(source);
         };
         iframe.srcdoc = `<!doctype html><meta charset="utf-8"><div style="width:590px;height:390px"><canvas id="gameCanvas"></canvas></div><script src="${engineURL}"><\/script>`;
@@ -390,14 +390,14 @@
     async function switchGame(index, requestedLevel) {
       switching = true;
       splash.hidden = false;
-      splashText.textContent = `正在加载 Microban ${packs[index].label}…`;
+      splashText.textContent = `Loading Microban ${packs[index].label}…`;
       splashRetry.hidden = true;
       splashLink.hidden = true;
       try {
         const source = await loadSource(index);
         engine.compile(["restart"], source);
         const entries = getLevels(engine);
-        if (!entries.length) throw new Error("原版关卡源未返回可玩的关卡");
+        if (!entries.length) throw new Error("The original source did not return any playable levels");
         game = index;
         levels = entries;
         write("collection", game);
@@ -406,7 +406,7 @@
         startLevel(current.index);
         splash.hidden = true;
       } catch {
-        splashText.textContent = "原版网页暂时无法加载。";
+        splashText.textContent = "The original game could not load.";
         splashRetry.hidden = false;
         splashRetry.onclick = () => switchGame(index, requestedLevel);
         splashLink.href = sourceURL(index);
@@ -419,7 +419,7 @@
     function drawPicker() {
       const start = page * 10;
       const count = selected.filter(entry => read(completedKey(part, entry.index), false)).length;
-      details.textContent = `已完成 ${count} / ${selected.length}`;
+      details.textContent = `${count} / ${selected.length} completed`;
       cards.replaceChildren();
       selected.slice(start, start + 10).forEach((entry, i) => {
         const card = button(cards, "", () => {
@@ -431,9 +431,9 @@
         if (part === game && entry.index === Number(engine.curlevel)) card.setAttribute("aria-current", "true");
         const preview = add("span", card, {class:"mb-thumb"});
         thumbnail(preview, entry);
-        const label = add("span", card, {text:`第 ${start + i + 1} 关`});
+        const label = add("span", card, {text:`Level ${start + i + 1}`});
         if (read(completedKey(part, entry.index), false)) {
-          add("span", label, {class:"mb-check", "aria-label":"已完成", text:"✓"});
+          add("span", label, {class:"mb-check", "aria-label":"Completed", text:"✓"});
         }
       });
       const pages = Math.ceil(selected.length / 10);
@@ -462,7 +462,7 @@
       selected = null;
       cards.replaceChildren();
       pagination.hidden = true;
-      details.textContent = "正在读取原版关卡…";
+      details.textContent = "Loading original levels…";
       for (const [i, tab] of Array.from(tabs.children).entries()) tab.setAttribute("aria-pressed", String(i === index));
       const request = new AbortController();
       pending = request;
@@ -477,7 +477,7 @@
             if (request.signal.aborted) return;
             previewEngine.compile(["restart"], source);
             const entries = getLevels(previewEngine);
-            if (!entries.length) throw new Error("未读取到原版关卡");
+            if (!entries.length) throw new Error("No original levels were loaded");
             previews = getPreviews({engine:previewEngine, levels:entries});
           }
           previewCache.set(index, previews);
@@ -487,9 +487,9 @@
         drawPicker();
       } catch (error) {
         if (request.signal.aborted) return;
-        details.textContent = "原网页暂时无法加载。";
-        button(cards, "重试", () => selectPart(index, initial));
-        const link = add("a", cards, {href:sourceURL(index), text:"打开原网页"});
+        details.textContent = "The original game could not load.";
+        button(cards, "Retry", () => selectPart(index, initial));
+        const link = add("a", cards, {href:sourceURL(index), text:"Open original game"});
         link.style.color = "#9edfff";
       } finally {
         if (pending === request) clearPending();
@@ -586,7 +586,7 @@
       const index = Number(engine.curlevel);
       if (!engine.winning && levels.some(level => level.index === index)) {
         write(completedKey(game, index), true);
-        notify(storageUnavailable ? "已完成 · 浏览器未允许存档" : "已完成");
+        notify(storageUnavailable ? "Level complete. Browser storage is unavailable." : "Completed");
       }
       return win.apply(this, args);
     };
@@ -611,10 +611,10 @@
       positionPad();
       positionView();
     }).observe(stage);
-    if (storageUnavailable) notify("浏览器未允许存档");
+    if (storageUnavailable) notify("Browser storage is unavailable.");
   }
 
-  start().catch(error => console.warn("[Microban 移动端控制]", error));
+  start().catch(error => console.warn("[Microban Mobile]", error));
 })();
 </script>
 </body>

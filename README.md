@@ -1,14 +1,16 @@
-# Microban I–IV 移动端
+# Microban I–IV for mobile
 
-[打开单文件 HTML 的源码](index.html)。在浏览器通过 HTTP 或 HTTPS 打开该文件即可游玩，手机不用安装用户脚本。文件可放在任意静态网页服务器上。
+Play all four original Microban collections on one page. Open [the single HTML file](index.html) from a static web server. No browser extension or userscript is needed.
 
-页面首次打开时在线加载 PuzzleScript Plus，四部关卡在打开游戏或切换选关标签时按需从原作者提供的链接加载。美术和关卡使用原版。首次启动以及尚未加载的篇目需要联网。
+The page loads the PuzzleScript Plus engine and fetches each collection from its original source as needed. The original game supplies the levels, artwork, and rules. You'll need an internet connection when you first open the page or load a new collection.
 
-## 操作和进度
+## Controls
 
-- 单指滑动移动。双指可缩放和平移，点 **缩放回正** 恢复视图。
-- 竖屏控制栏在底部，横屏在右侧。**D-pad** 显示浮动十字键，左下角可拖动，右下角可锁定，上方两角是撤回和重开。
-- 每页最多 10 关，显示原版缩略图、编号和通关标记。支持键盘方向键或 WASD，Z/U 撤回，R 重开，Esc 选关。
-- 已通关关卡、上次打开的关卡和十字键位置保存在当前浏览器和网址。刷新会重新打开该关的初始棋局。旧用户脚本的存档保存在原网页域名下。
+- Swipe to move. Pinch or pan with two fingers, then tap **Reset Zoom** to restore the board view.
+- The toolbar sits below the board in portrait and to its right in landscape. Tap **D-pad** to show the floating controls. Use the bottom corners to drag or lock the pad. Undo and Restart are at the top.
+- **Select Level** shows ten thumbnails per page with level numbers and completion marks. Switch collections using the tabs.
+- On a keyboard, use the arrows or WASD to move, Z or U to undo, R to restart, and Esc to open level selection.
 
-[原作发布页](https://au-voleur.itch.io/microban-1) · [PuzzleScript Plus](https://auroriax.github.io/PuzzleScript)
+Completed levels, the last open level, and the D-pad position are saved in your browser for this site. Reloading starts the current level from its initial board.
+
+[Original release](https://au-voleur.itch.io/microban-1) · [PuzzleScript Plus](https://auroriax.github.io/PuzzleScript)
