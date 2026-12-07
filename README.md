@@ -1,6 +1,6 @@
 # Microban I–IV for mobile
 
-Play all four original Microban collections on one page. Open [the single HTML file](index.html) from a static web server. No browser extension or userscript is needed.
+[Play Microban I–IV](https://jimmyzzt.github.io/microban-mobile/) in your browser. Open [the single HTML file](index.html) from a static web server. No browser extension or userscript is needed.
 
 The page loads the PuzzleScript Plus engine and fetches each collection from its original source as needed. The original game supplies the levels, artwork, and rules. You'll need an internet connection when you first open the page or load a new collection.
 
