@@ -89,7 +89,7 @@
   const orientation = matchMedia("(orientation: portrait)");
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-  function planBoxPushes(width, height, blocked, player, origin) {
+  function planBoxPushes(width, height, blocked, player, origin, winningTile = -1) {
     const cells = width * height;
     const neighbors = new Int32Array(cells * 4).fill(-1);
     for (let tile = 0; tile < cells; tile++) {
@@ -137,6 +137,8 @@
     for (let head = 0; head < end; head++) {
       const state = queue[head];
       const box = state === initial ? origin : state >> 2;
+      // Reaching the final open goal completes the level and ends the route.
+      if (state !== initial && box === winningTile) continue;
       const actor = state === initial ? player : neighbors[box * 4 + ((state + 2) % 4)];
       let count = 0;
       for (let dir = 0; dir < 4; dir++) {
@@ -502,12 +504,19 @@
       const [actor] = engine.getPlayerPositions();
       if (actor === undefined) return;
       const blocked = new Uint8Array(level.n_tiles);
+      let openGoals = 0;
+      let lastGoal = -1;
       for (let index = 0; index < blocked.length; index++) {
         const cell = level.getCell(index);
-        blocked[index] = cell.get(wall.id) || (index !== tile && cell.get(crate.id));
+        const fixedCrate = index !== tile && cell.get(crate.id);
+        blocked[index] = cell.get(wall.id) || fixedCrate;
+        if (cell.get(target.id) && !fixedCrate) {
+          openGoals++;
+          lastGoal = index;
+        }
       }
       boxSelection = {
-        ...planBoxPushes(level.width, level.height, blocked, actor, tile),
+        ...planBoxPushes(level.width, level.height, blocked, actor, tile, openGoals === 1 ? lastGoal : -1),
         origin:tile, actor, crateId:crate.id, playerId:player.id, targetId:target.id
       };
       drawBoxGuide();
