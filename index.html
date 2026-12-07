@@ -11,6 +11,7 @@
   html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   body{margin:0;background:var(--mb-surface);color:var(--mb-ink);font:14px/1.35 system-ui,sans-serif}
   #mb-stage{width:100%;height:100dvh}
+  #mb-render-surface{position:absolute;top:50%;left:50%;width:100%;height:100%;transform:translate(-50%,-50%);pointer-events:none}
   #gameCanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   #mb-start{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:var(--mb-surface);gap:8px}
   [hidden]{display:none!important}
@@ -19,7 +20,7 @@
 </head>
 <body>
 <main id="mb-stage" aria-label="Microban board">
-  <canvas id="gameCanvas" aria-label="Game board"></canvas>
+  <div id="mb-render-surface"><canvas id="gameCanvas" aria-label="Game board"></canvas></div>
   <div id="mb-start" class="mb-ui">
     <p role="status">Loading the original PuzzleScript engine…</p>
     <button type="button" hidden>Retry</button>
@@ -83,7 +84,8 @@
   async function start() {
     const engine = window;
     const canvas = document.querySelector("#gameCanvas");
-    const stage = canvas.parentElement;
+    const renderSurface = canvas.parentElement;
+    const stage = renderSurface.parentElement;
     const splash = document.querySelector("#mb-start");
     const splashText = splash.querySelector("p");
     const splashRetry = splash.querySelector("button");
@@ -273,7 +275,8 @@
       offsetX = clamp(offsetX, -stage.clientWidth * zoom / 2, stage.clientWidth * zoom / 2);
       offsetY = clamp(offsetY, -stage.clientHeight * zoom / 2, stage.clientHeight * zoom / 2);
       fit.hidden = zoom === 1 && offsetX === 0 && offsetY === 0;
-      canvas.style.transform = `translate(${offsetX}px,${offsetY}px) scale(${zoom})`;
+      const baseScale = Math.min(1, stage.clientWidth / canvas.width, stage.clientHeight / canvas.height);
+      canvas.style.transform = `translate(${offsetX}px,${offsetY}px) scale(${baseScale * zoom})`;
     }
     function resetView() { zoom = 1; offsetX = offsetY = 0; positionView(); }
     function clearCompletion() {
@@ -695,12 +698,24 @@
       return result;
     };
 
+    const resizeCanvas = engine.canvasResize;
+    engine.canvasResize = function () {
+      // PuzzleScript rounds tiles to whole sprite pixels. Give it enough
+      // bitmap space for every tile before fitting the canvas to the screen.
+      const spriteSize = engine.state?.sprite_size ?? 5;
+      const boardWidth = engine.textMode ? 0 : engine.level.width * spriteSize;
+      const boardHeight = engine.textMode ? 0 : engine.level.height * spriteSize;
+      renderSurface.style.width = `${Math.max(stage.clientWidth, boardWidth)}px`;
+      renderSurface.style.height = `${Math.max(stage.clientHeight, boardHeight)}px`;
+      resizeCanvas();
+      positionView();
+    };
+
     syncPad();
     await switchGame(game);
     new ResizeObserver(() => {
       engine.canvasResize();
       positionPad();
-      positionView();
     }).observe(stage);
     if (storageUnavailable) notify("Browser storage is unavailable.");
   }
