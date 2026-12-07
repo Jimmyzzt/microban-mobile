@@ -89,6 +89,7 @@
     data.width && data.height && typeof data.getCell === "function" ? [{index, data}] : []) ?? [];
   const completedKey = (part, index) => `complete:${part}:${index}`;
   const orientation = matchMedia("(orientation: portrait)");
+  const touchLayout = matchMedia("(pointer: coarse)");
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
   function gridNeighbors(width, height) {
@@ -375,6 +376,7 @@
     let zoom = 1;
     let offsetX = 0;
     let offsetY = 0;
+    let boardBounds = null;
     let part = game;
     let page = 0;
     let selected = null;
@@ -399,12 +401,44 @@
       if (!persistent) messageTimer = setTimeout(() => { message.hidden = true; }, 2500);
     }
     function positionView() {
-      offsetX = clamp(offsetX, -stage.clientWidth * zoom / 2, stage.clientWidth * zoom / 2);
-      offsetY = clamp(offsetY, -stage.clientHeight * zoom / 2, stage.clientHeight * zoom / 2);
+      const {clientWidth:width, clientHeight:height} = stage;
+      offsetX = clamp(offsetX, -width * zoom / 2, width * zoom / 2);
+      offsetY = clamp(offsetY, -height * zoom / 2, height * zoom / 2);
       fit.hidden = zoom === 1 && offsetX === 0 && offsetY === 0;
-      const baseScale = Math.min(1, stage.clientWidth / canvas.width, stage.clientHeight / canvas.height);
-      const transform = `translate(${offsetX}px,${offsetY}px) scale(${baseScale * zoom})`;
+      let baseScale = Math.min(1, width / canvas.width, height / canvas.height);
+      let centerX = 0;
+      let centerY = 0;
+      if (touchLayout.matches && boardBounds && !engine.textMode) {
+        const {left, top, columns, rows} = boardBounds;
+        const {cellwidth, cellheight, xoffset, yoffset} = engine;
+        // Fit the visible tiles and keep vertical space for the level label.
+        baseScale = Math.min(Math.max(1, width - 8) / (columns * cellwidth),
+          Math.max(1, height - 64) / (rows * cellheight));
+        centerX = xoffset + (left + columns / 2) * cellwidth - canvas.width / 2;
+        centerY = yoffset + (top + rows / 2) * cellheight - canvas.height / 2;
+      }
+      const scale = baseScale * zoom;
+      const transform = `translate(${offsetX - centerX * scale}px,${offsetY - centerY * scale}px) scale(${scale})`;
       canvas.style.transform = boxGuide.style.transform = transform;
+    }
+    function findBoardBounds(data) {
+      const ids = ["wall", "crate", "target", "player"].map(name => engine.state.objects[name]?.id)
+        .filter(Number.isInteger);
+      let left = data.width;
+      let top = data.height;
+      let right = -1;
+      let bottom = -1;
+      for (let tile = 0; tile < data.n_tiles; tile++) {
+        const cell = data.getCell(tile);
+        if (!ids.some(id => cell.get(id))) continue;
+        const x = Math.floor(tile / data.height);
+        const y = tile % data.height;
+        left = Math.min(left, x);
+        top = Math.min(top, y);
+        right = Math.max(right, x);
+        bottom = Math.max(bottom, y);
+      }
+      return right < left ? null : {left, top, columns:right - left + 1, rows:bottom - top + 1};
     }
     function resetView() { zoom = 1; offsetX = offsetY = 0; positionView(); }
     function clearCompletion() {
@@ -808,6 +842,7 @@
 
     async function switchGame(index, requestedLevel) {
       switching = true;
+      boardBounds = null;
       finishAutoRoute();
       clearBoardSelection();
       lastAutoUndo = null;
@@ -1058,6 +1093,7 @@
       const index = Number(event.detail);
       if (!switching) write(`last:${game}`, index);
       const ordinal = levels.findIndex(entry => entry.index === index) + 1;
+      boardBounds = ordinal ? findBoardBounds(levels[ordinal - 1].data) : null;
       levelNumber.hidden = !ordinal;
       if (ordinal) {
         levelNumber.textContent = `${game + 1}-${ordinal}`;

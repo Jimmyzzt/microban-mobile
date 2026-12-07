@@ -6,7 +6,7 @@ The page loads the PuzzleScript Plus engine and fetches each collection from its
 
 ## Controls
 
-- Swipe and release to move one tile. Pinch or pan with two fingers, then tap **Reset Zoom** to restore the board view.
+- On touch screens, each level opens fitted to the screen. Swipe and release to move one tile. Pinch or pan with two fingers, then tap **Reset Zoom** to restore the fitted view.
 - Tap a box to reveal reachable tiles. Green dots mark reachable floor tiles and gold diamonds mark reachable targets. Tap a marked tile to push the box there automatically. **Undo** reverses the whole route.
 - With no box selected, tap a reachable floor tile to walk there without pushing. Or press and hold an empty tile to highlight the boxes that can reach it, then tap a highlighted box to push it there. **Undo** reverses either route in one step.
 - The toolbar sits below the board in portrait and to its right in landscape. Tap **D-pad** to show the floating controls. Hold **Drag** in the center to move the pad, use **Lock** at top left to fix its position, and tap **Size** at bottom right to cycle through three sizes. **Undo** is at bottom left and **Restart** is at top right.
