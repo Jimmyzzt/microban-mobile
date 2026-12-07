@@ -1,34 +1,65 @@
-// ==UserScript==
-// @name         Microban 移动端控制
-// @namespace    local.microban.mobile
-// @version      1.0.0
-// @description  为原版 Microban I–IV 网页增加触控、选关和本机通关记录
-// @match        https://html-classic.itch.zone/html/6643410/Microban-1/index.html*
-// @match        https://html-classic.itch.zone/html/6643927/Microban-2/index.html*
-// @match        https://html-classic.itch.zone/html/6644038/Microban-3/index.html*
-// @match        https://html-classic.itch.zone/html/6644143/Microban-4/index.html*
-// @match        https://auroriax.github.io/PuzzleScript/play.html*
-// @run-at       document-idle
-// @grant        none
-// @inject-into  page
-// @noframes
-// ==/UserScript==
-
+<!doctype html>
+<html lang="zh-CN" class="mb-active">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17181b">
+<title>Microban I–IV</title>
+<link rel="icon" href="data:,">
+<style>
+  body{margin:0;background:#17181b;color:#f4f4f5;font:14px/1.35 system-ui,sans-serif}
+  #mb-stage{width:100%;height:100dvh}
+  #gameCanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #mb-start{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#17181b;gap:8px}
+  [hidden]{display:none!important}
+  #mb-start a{color:#9edfff}
+</style>
+</head>
+<body>
+<main id="mb-stage" aria-label="Microban 棋盘">
+  <canvas id="gameCanvas" aria-label="游戏棋盘"></canvas>
+  <div id="mb-start" class="mb-ui">
+    <p role="status">正在加载原版 PuzzleScript 引擎…</p>
+    <button type="button" hidden>重试</button>
+    <a hidden>打开原网页</a>
+  </div>
+</main>
+<script src="https://auroriax.github.io/PuzzleScript/js/scripts_play_compiled.js"></script>
+<script>
 (() => {
   "use strict";
 
+  const engineURL = "https://auroriax.github.io/PuzzleScript/js/scripts_play_compiled.js";
   const packs = [
-    ["6643410", "dcbd9ff6eff2d1d352a982cdf0bc0817", "I"],
-    ["6643927", "2f3b8401598ec27cd212edf0fcf0700d", "II"],
-    ["6644038", "4e3e0acf380c4dee39a17f3566995866", "III"],
-    ["6644143", "bdb674a685de8f1c7a1e7e16da839507", "IV"]
+    {label:"I", gist:"dcbd9ff6eff2d1d352a982cdf0bc0817"},
+    {label:"II", gist:"2f3b8401598ec27cd212edf0fcf0700d"},
+    {label:"III", gist:"4e3e0acf380c4dee39a17f3566995866"},
+    {label:"IV", gist:"bdb674a685de8f1c7a1e7e16da839507"}
   ];
-  const itch = location.hostname === "html-classic.itch.zone";
-  const urls = packs.map(([id, gist], i) => new URL(itch
-    ? `/html/${id}/Microban-${i + 1}/index.html`
-    : `/PuzzleScript/play.html?p=${gist}`, location.origin));
-  const game = urls.findIndex(url => url.pathname === location.pathname && url.search === location.search);
-  if (game === -1 || window.top !== window || document.querySelector("#mb-controls")) return;
+  const sourceURL = part => `https://auroriax.github.io/PuzzleScript/play.html?p=${packs[part].gist}`;
+  const sourceCache = new Map();
+
+  async function loadSource(part) {
+    if (!sourceCache.has(part)) {
+      const url = `https://api.github.com/gists/${packs[part].gist}`;
+      const request = fetch(url, {signal:AbortSignal.timeout(15000)})
+        .then(async response => {
+          if (!response.ok) throw new Error(`GitHub HTTP ${response.status}`);
+          const gameFile = (await response.json()).files?.["script.txt"];
+          if (gameFile?.content && !gameFile.truncated) return gameFile.content;
+          if (!gameFile?.raw_url) throw new Error("原版关卡源不可用");
+          const raw = await fetch(gameFile.raw_url, {signal:AbortSignal.timeout(15000)});
+          if (!raw.ok) throw new Error(`GitHub HTTP ${raw.status}`);
+          return raw.text();
+        })
+        .catch(error => {
+          sourceCache.delete(part);
+          throw error;
+        });
+      sourceCache.set(part, request);
+    }
+    return sourceCache.get(part);
+  }
 
   const prefix = "microban-mobile:1:";
   let storageUnavailable = false;
@@ -47,34 +78,34 @@
   const orientation = matchMedia("(orientation: portrait)");
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-  function waitForLevels(getEngine, signal) {
-    const start = performance.now();
-    return new Promise((resolve, reject) => {
-      const probe = () => {
-        if (signal?.aborted) { reject(new DOMException("Aborted", "AbortError")); return; }
-        const engine = getEngine();
-        const levels = engine ? getLevels(engine) : [];
-        if (levels.length) resolve({engine, levels});
-        else if (performance.now() - start > 12000) reject(new Error("原网页加载超时"));
-        else setTimeout(probe, 80);
-      };
-      probe();
-    });
-  }
-
   async function start() {
-    const {engine, levels} = await waitForLevels(() => window);
+    const engine = window;
     const canvas = document.querySelector("#gameCanvas");
-    if (!canvas || typeof engine.DoWin !== "function") return;
     const stage = canvas.parentElement;
-    const metadata = document.querySelector('meta[name="viewport"]');
-    metadata?.setAttribute("content", "width=device-width, initial-scale=1, viewport-fit=cover");
+    const splash = document.querySelector("#mb-start");
+    const splashText = splash.querySelector("p");
+    const splashRetry = splash.querySelector("button");
+    const splashLink = splash.querySelector("a");
+    if (typeof engine.compile !== "function") {
+      splashText.textContent = "PuzzleScript 引擎加载失败。";
+      splashRetry.onclick = () => location.reload();
+      splashRetry.hidden = false;
+      splashLink.href = sourceURL(0);
+      splashLink.hidden = false;
+      return;
+    }
+    let game = read("collection", 0);
+    if (!Number.isInteger(game) || !packs[game]) game = 0;
+    let levels = [];
     const style = document.createElement("style");
     style.textContent = `
       html.mb-active,html.mb-active body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#000;touch-action:auto}
-      .mb-active .title,.mb-active .footer,.mb-active .tab,.mb-active .mobile-menu,.mb-active #muteButton,.mb-active #unMuteButton{display:none!important}
-      #mb-stage{position:fixed;inset:env(safe-area-inset-top) calc(76px + env(safe-area-inset-right)) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden;touch-action:none}
-      #mb-stage #gameCanvas{transform-origin:center;pointer-events:none}
+      .mb-active .tab,.mb-active .mobile-menu{display:none!important}
+      #mb-stage{width:auto;height:auto;position:fixed;inset:env(safe-area-inset-top) calc(76px + env(safe-area-inset-right)) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden;touch-action:none}
+      #mb-stage #gameCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;transform-origin:center;pointer-events:none;image-rendering:pixelated}
+      #mb-start{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#17181b;gap:8px;z-index:1}
+      #mb-start p{margin:0}
+      #mb-start a{color:#9edfff}
       .mb-ui{box-sizing:border-box;font:14px/1.35 system-ui,sans-serif;color:#f4f4f5;touch-action:manipulation}
       .mb-ui *{box-sizing:border-box}
       .mb-ui [hidden],.mb-ui[hidden]{display:none!important}
@@ -182,6 +213,7 @@
     let part = game;
     let page = 0;
     let selected = null;
+    let switching = false;
     let pending = null;
     let frame = null;
     let messageTimer;
@@ -212,15 +244,15 @@
       resetView();
     }
     function move(direction) {
-      if (dialog.open || engine.textMode || engine.winning || engine.againing) return;
+      if (switching || dialog.open || engine.textMode || engine.winning || engine.againing) return;
       engine.processInput(direction);
       engine.redraw();
     }
     function undo() {
-      if (!engine.textMode && !engine.winning) { engine.DoUndo(false, true); engine.redraw(); }
+      if (!switching && !engine.textMode && !engine.winning) { engine.DoUndo(false, true); engine.redraw(); }
     }
     function restart() {
-      if (!engine.textMode) { engine.winning = false; engine.DoRestart(false); engine.redraw(); }
+      if (!switching && !engine.textMode) { engine.winning = false; engine.DoRestart(false); engine.redraw(); }
     }
 
     const limits = () => [Math.max(0, stage.clientWidth - pad.offsetWidth - 12), Math.max(0, stage.clientHeight - pad.offsetHeight - 12)];
@@ -329,6 +361,61 @@
       });
     }
 
+    function loadPreviewEngine(signal) {
+      return new Promise((resolve, reject) => {
+        const iframe = add("iframe", document.body, {
+          tabindex:"-1", "aria-hidden":"true", title:"原版关卡预览",
+          style:"position:fixed;width:600px;height:400px;left:-10000px;top:0"
+        });
+        frame = iframe;
+        const timer = setTimeout(() => finish(null, new Error("预览加载超时")), 12000);
+        const abort = () => finish(null, new DOMException("Aborted", "AbortError"));
+        function finish(source, error) {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", abort);
+          iframe.onload = null;
+          if (error) reject(error);
+          else resolve(source);
+        }
+        signal.addEventListener("abort", abort, {once:true});
+        iframe.onload = () => {
+          const source = iframe.contentWindow;
+          if (typeof source?.compile !== "function") finish(null, new Error("预览引擎加载失败"));
+          else finish(source);
+        };
+        iframe.srcdoc = `<!doctype html><meta charset="utf-8"><div style="width:590px;height:390px"><canvas id="gameCanvas"></canvas></div><script src="${engineURL}"><\/script>`;
+      });
+    }
+
+    async function switchGame(index, requestedLevel) {
+      switching = true;
+      splash.hidden = false;
+      splashText.textContent = `正在加载 Microban ${packs[index].label}…`;
+      splashRetry.hidden = true;
+      splashLink.hidden = true;
+      try {
+        const source = await loadSource(index);
+        engine.compile(["restart"], source);
+        const entries = getLevels(engine);
+        if (!entries.length) throw new Error("原版关卡源未返回可玩的关卡");
+        game = index;
+        levels = entries;
+        write("collection", game);
+        const saved = read(`last:${game}`, levels[0].index);
+        const current = levels.find(level => level.index === (requestedLevel ?? saved)) ?? levels[0];
+        startLevel(current.index);
+        splash.hidden = true;
+      } catch {
+        splashText.textContent = "原版网页暂时无法加载。";
+        splashRetry.hidden = false;
+        splashRetry.onclick = () => switchGame(index, requestedLevel);
+        splashLink.href = sourceURL(index);
+        splashLink.hidden = false;
+      } finally {
+        switching = false;
+      }
+    }
+
     function drawPicker() {
       const start = page * 10;
       const count = selected.filter(entry => read(completedKey(part, entry.index), false)).length;
@@ -336,12 +423,10 @@
       cards.replaceChildren();
       selected.slice(start, start + 10).forEach((entry, i) => {
         const card = button(cards, "", () => {
-          if (part === game) { dialog.close(); startLevel(entry.index); }
-          else {
-            const url = new URL(urls[part]);
-            url.hash = `mb-level=${entry.index}`;
-            location.assign(url);
-          }
+          const choice = part;
+          dialog.close();
+          if (choice === game && levels.length) startLevel(entry.index);
+          else switchGame(choice, entry.index);
         });
         if (part === game && entry.index === Number(engine.curlevel)) card.setAttribute("aria-current", "true");
         const preview = add("span", card, {class:"mb-thumb"});
@@ -384,14 +469,16 @@
       try {
         if (!previewCache.has(index)) {
           let previews;
-          if (index === game) previews = getPreviews({engine, levels});
+          if (index === game && levels.length) previews = getPreviews({engine, levels});
           else {
-            frame = add("iframe", document.body, {
-              src:urls[index].href, tabindex:"-1", "aria-hidden":"true", title:"原版关卡预览",
-              style:"position:fixed;width:600px;height:400px;left:-10000px;top:0"
-            });
-            const full = await waitForLevels(() => frame?.contentWindow, request.signal);
-            previews = getPreviews(full);
+            const source = await loadSource(index);
+            if (request.signal.aborted) return;
+            const previewEngine = await loadPreviewEngine(request.signal);
+            if (request.signal.aborted) return;
+            previewEngine.compile(["restart"], source);
+            const entries = getLevels(previewEngine);
+            if (!entries.length) throw new Error("未读取到原版关卡");
+            previews = getPreviews({engine:previewEngine, levels:entries});
           }
           previewCache.set(index, previews);
         }
@@ -402,15 +489,15 @@
         if (request.signal.aborted) return;
         details.textContent = "原网页暂时无法加载。";
         button(cards, "重试", () => selectPart(index, initial));
-        const link = add("a", cards, {href:urls[index].href, text:"打开原网页"});
+        const link = add("a", cards, {href:sourceURL(index), text:"打开原网页"});
         link.style.color = "#9edfff";
       } finally {
         if (pending === request) clearPending();
       }
     }
-    packs.forEach(([, , label], i) => button(tabs, `Microban ${label}`, () => selectPart(i, 0)));
+    packs.forEach(({label}, i) => button(tabs, `Microban ${label}`, () => selectPart(i, 0)));
     function openPicker() {
-      if (dialog.open) return;
+      if (dialog.open || switching) return;
       const ordinal = levels.findIndex(({index}) => index === Number(engine.curlevel));
       dialog.showModal();
       selectPart(game, Math.floor(Math.max(0, ordinal) / 10));
@@ -504,7 +591,7 @@
       return win.apply(this, args);
     };
     document.addEventListener("psplusLevelLoaded", event => {
-      write(`last:${game}`, Number(event.detail));
+      if (!switching) write(`last:${game}`, Number(event.detail));
       resetView();
     });
     // Show the picker if the original engine reaches the end of a collection.
@@ -517,13 +604,8 @@
       return result;
     };
 
-    const requested = /^#mb-level=(\d+)$/.exec(location.hash);
-    if (requested) history.replaceState(null, "", location.pathname + location.search);
-    const remembered = read(`last:${game}`, Number(engine.curlevel));
-    const desired = requested ? Number(requested[1]) : remembered;
-    const first = levels.find(level => level.index === desired) ?? levels[0];
     syncPad();
-    startLevel(first.index);
+    await switchGame(game);
     new ResizeObserver(() => {
       engine.canvasResize();
       positionPad();
@@ -534,3 +616,6 @@
 
   start().catch(error => console.warn("[Microban 移动端控制]", error));
 })();
+</script>
+</body>
+</html>
