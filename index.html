@@ -328,7 +328,7 @@
       pad.hidden = !settings.visible;
       toggle.setAttribute("aria-pressed", String(settings.visible));
       lock.querySelector("span").textContent = settings.locked ? "Unlock" : "Lock";
-      lock.querySelector("path").setAttribute("d", settings.locked ? iconPaths.unlock : iconPaths.lock);
+      lock.querySelector("path").setAttribute("d", settings.locked ? iconPaths.lock : iconPaths.unlock);
       lock.setAttribute("aria-pressed", String(settings.locked));
       grip.disabled = settings.locked;
       const {label, pixels} = padSizes[settings.size];
@@ -345,7 +345,7 @@
     button(fit, "Reset Zoom", resetView);
     const lock = button(pad, "Lock", () => {
       settings.locked = !settings.locked; write("pad", settings); syncPad();
-    }, {"data-small":""}, "lock");
+    }, {"data-small":""}, "unlock");
     button(pad, "↑", () => move(0), {"aria-label":"Up"});
     button(pad, "Restart", restart, {"data-small":""}, "restart");
     button(pad, "←", () => move(1), {"aria-label":"Left"});
