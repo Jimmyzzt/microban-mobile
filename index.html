@@ -104,7 +104,7 @@
       .mb-active .tab,.mb-active .mobile-menu{display:none!important}
       #mb-stage{width:auto;height:auto;position:fixed;inset:env(safe-area-inset-top) calc(76px + env(safe-area-inset-right)) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden;touch-action:none}
       #mb-stage #gameCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;transform-origin:center;pointer-events:none;image-rendering:pixelated}
-      #mb-start{z-index:1}
+      #mb-start{z-index:2}
       #mb-start p{margin:0}
       .mb-ui{box-sizing:border-box;font:14px/1.35 system-ui,sans-serif;color:var(--mb-ink);touch-action:manipulation}
       .mb-ui *{box-sizing:border-box}
@@ -117,10 +117,16 @@
       .mb-ui button[aria-pressed=true]{background:var(--mb-selected);border-color:var(--mb-accent)}
       #mb-fit{position:absolute;top:6px;right:6px}
       #mb-fit button{font-size:12px;min-height:40px}
-      #mb-continue{position:absolute;bottom:8px;right:8px}
+      #mb-continue{position:absolute;top:6px;left:6px;z-index:1}
+      #mb-level-number{position:fixed;top:calc(6px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);margin:0;padding:4px 8px;background:var(--mb-surface);border:1px solid var(--mb-border);border-radius:5px;font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
       #mb-pad{position:absolute;left:0;top:0;width:min(var(--mb-pad-size),calc(100% - 12px));height:min(var(--mb-pad-size),calc(100% - 12px));display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:3px;padding:4px;background:var(--mb-surface);border:1px solid var(--mb-border);border-radius:9px;box-shadow:0 2px 8px #262c2426;touch-action:none}
       #mb-pad button{min-width:0;min-height:0;padding:0;touch-action:none;font-size:17px}
       #mb-pad [data-small]{font-size:11px}
+      .mb-icon-button{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+      .mb-icon-button svg{width:18px;height:18px;flex:none}
+      #mb-controls .mb-icon-button,#mb-pad .mb-icon-button{flex-direction:column;gap:2px;line-height:1.15}
+      #mb-pad .mb-icon-button svg{width:15px;height:15px}
+      .mb-icon-only{width:44px}
       #mb-grip:not(:disabled){cursor:grab}
       #mb-picker{border:1px solid var(--mb-border);background:var(--mb-surface);border-radius:10px;padding:12px;width:min(640px,calc(100% - 20px));max-height:calc(100dvh - 20px);overflow:auto}
       #mb-picker::backdrop{background:#262c2459}
@@ -162,8 +168,40 @@
       parent.append(element);
       return element;
     }
-    function button(parent, text, action, attrs) {
-      const element = add("button", parent, {type:"button", text, ...attrs});
+    const iconPaths = {
+      undo:"M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-2",
+      restart:"M4 11a8 8 0 1 1 2 6M4 5v6h6",
+      levels:"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+      pad:"M9 3h6v6h6v6h-6v6H9v-6H3V9h6z",
+      lock:"M5 11h14v10H5zM8 11V7a4 4 0 1 1 8 0v4",
+      unlock:"M5 11h14v10H5zM8 11V7a4 4 0 0 1 7-2",
+      drag:"M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3",
+      size:"M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M9 15l6-6",
+      close:"m6 6 12 12M18 6 6 18",
+      previous:"m15 6-6 6 6 6",
+      next:"m9 6 6 6-6 6"
+    };
+    function button(parent, text, action, attrs, icon) {
+      const element = add("button", parent, {type:"button", ...attrs});
+      if (icon) {
+        element.classList.add("mb-icon-button");
+        if (!text) element.classList.add("mb-icon-only");
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("aria-hidden", "true");
+        svg.setAttribute("focusable", "false");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "1.8");
+        svg.setAttribute("stroke-linecap", "round");
+        svg.setAttribute("stroke-linejoin", "round");
+        const path = document.createElementNS(ns, "path");
+        path.setAttribute("d", iconPaths[icon]);
+        svg.append(path);
+        element.append(svg);
+      }
+      if (text) add("span", element, {text});
       if (action) {
         let start = null;
         let lastTouch = -Infinity;
@@ -190,21 +228,22 @@
 
     const dock = add("nav", document.body, {id:"mb-controls", class:"mb-ui", "aria-label":"Game controls"});
     const fit = add("div", stage, {id:"mb-fit", class:"mb-ui", hidden:""});
+    const levelNumber = add("p", stage, {id:"mb-level-number", class:"mb-ui", role:"status", hidden:""});
     const continuation = add("div", stage, {id:"mb-continue", class:"mb-ui", hidden:""});
-    button(continuation, "Continue", () => engine.nextLevel());
+    const continueButton = button(continuation, "Continue", continueGame);
     const message = add("p", stage, {id:"mb-message", class:"mb-ui", role:"status", hidden:""});
     const pad = add("div", stage, {id:"mb-pad", class:"mb-ui", role:"group", "aria-label":"Floating D-pad", hidden:""});
     const dialog = add("dialog", document.body, {id:"mb-picker", class:"mb-ui", "aria-labelledby":"mb-label"});
     const heading = add("div", dialog, {class:"mb-row"});
     add("h2", heading, {id:"mb-label", text:"Select a Level"});
-    button(heading, "Close", () => dialog.close());
+    button(heading, "", () => dialog.close(), {"aria-label":"Close", title:"Close"}, "close");
     const tabs = add("nav", dialog, {"aria-label":"Choose a Microban collection"});
     const details = add("p", dialog, {role:"status"});
     const cards = add("div", dialog, {id:"mb-cards"});
     const pagination = add("div", dialog, {id:"mb-page", class:"mb-row"});
-    const prev = button(pagination, "Previous", () => navigatePage(page - 1));
+    const prev = button(pagination, "", () => navigatePage(page - 1), {"aria-label":"Previous", title:"Previous page"}, "previous");
     const selectPage = add("select", pagination, {"aria-label":"Page number"});
-    const next = button(pagination, "Next", () => navigatePage(page + 1));
+    const next = button(pagination, "", () => navigatePage(page + 1), {"aria-label":"Next", title:"Next page"}, "next");
     selectPage.onchange = () => navigatePage(Number(selectPage.value));
 
     let zoom = 1;
@@ -214,6 +253,7 @@
     let page = 0;
     let selected = null;
     let switching = false;
+    let awaitingAdvance = false;
     let pending = null;
     let frame = null;
     let messageTimer;
@@ -222,11 +262,11 @@
     const settings = {visible:false, locked:false, size:1, portrait:[1, 1], landscape:[1, 1], ...read("pad", {})};
     if (!Number.isInteger(settings.size) || !padSizes[settings.size]) settings.size = 1;
 
-    function notify(text) {
+    function notify(text, persistent = false) {
       clearTimeout(messageTimer);
       message.textContent = text;
       message.hidden = false;
-      messageTimer = setTimeout(() => { message.hidden = true; }, 2500);
+      if (!persistent) messageTimer = setTimeout(() => { message.hidden = true; }, 2500);
     }
     function positionView() {
       offsetX = clamp(offsetX, -stage.clientWidth * zoom / 2, stage.clientWidth * zoom / 2);
@@ -235,14 +275,31 @@
       canvas.style.transform = `translate(${offsetX}px,${offsetY}px) scale(${zoom})`;
     }
     function resetView() { zoom = 1; offsetX = offsetY = 0; positionView(); }
-    function startLevel(index) {
+    function clearCompletion() {
+      if (awaitingAdvance) message.hidden = true;
+      awaitingAdvance = false;
       engine.winning = false;
+      continuation.hidden = true;
+    }
+    function continueGame() {
+      if (switching || dialog.open || continuation.hidden) return;
+      if (awaitingAdvance) {
+        const current = levels.findIndex(entry => entry.index === Number(engine.curlevel));
+        if (levels[current + 1]) {
+          startLevel(levels[current + 1].index);
+          return;
+        }
+      }
+      clearCompletion();
+      engine.nextLevel();
+    }
+    function startLevel(index) {
+      clearCompletion();
       engine.loadLevelFromState(engine.state, index);
       engine.updateLocalStorage();
       engine.canvasResize();
       engine.redraw();
       write(`last:${game}`, index);
-      continuation.hidden = true;
       resetView();
     }
     function move(direction) {
@@ -254,7 +311,7 @@
       if (!switching && !engine.textMode && !engine.winning) { engine.DoUndo(false, true); engine.redraw(); }
     }
     function restart() {
-      if (!switching && !engine.textMode) { engine.winning = false; engine.DoRestart(false); engine.redraw(); }
+      if (!switching && !engine.textMode) { clearCompletion(); engine.DoRestart(false); engine.redraw(); }
     }
 
     const limits = () => [Math.max(0, stage.clientWidth - pad.offsetWidth - 12), Math.max(0, stage.clientHeight - pad.offsetHeight - 12)];
@@ -269,7 +326,8 @@
     function syncPad() {
       pad.hidden = !settings.visible;
       toggle.setAttribute("aria-pressed", String(settings.visible));
-      lock.textContent = settings.locked ? "Unlock" : "Lock";
+      lock.querySelector("span").textContent = settings.locked ? "Unlock" : "Lock";
+      lock.querySelector("path").setAttribute("d", settings.locked ? iconPaths.unlock : iconPaths.lock);
       lock.setAttribute("aria-pressed", String(settings.locked));
       grip.disabled = settings.locked;
       const {label, pixels} = padSizes[settings.size];
@@ -277,28 +335,28 @@
       size.setAttribute("aria-label", `Change D-pad size (${label})`);
       positionPad();
     }
-    button(dock, "Undo", undo, {"aria-label":"Undo"});
-    button(dock, "Restart", restart, {"aria-label":"Restart"});
-    const selectLevel = button(dock, "Select Level", openPicker, {"aria-label":"Select Level"});
+    button(dock, "Undo", undo, {}, "undo");
+    button(dock, "Restart", restart, {}, "restart");
+    const selectLevel = button(dock, "Select Level", openPicker, {}, "levels");
     const toggle = button(dock, "D-pad", () => {
       settings.visible = !settings.visible; write("pad", settings); syncPad();
-    });
+    }, {}, "pad");
     button(fit, "Reset Zoom", resetView);
     const lock = button(pad, "Lock", () => {
       settings.locked = !settings.locked; write("pad", settings); syncPad();
-    }, {"data-small":""});
+    }, {"data-small":""}, "lock");
     button(pad, "↑", () => move(0), {"aria-label":"Up"});
-    button(pad, "Restart", restart, {"data-small":""});
+    button(pad, "Restart", restart, {"data-small":""}, "restart");
     button(pad, "←", () => move(1), {"aria-label":"Left"});
-    const grip = button(pad, "Drag", null, {id:"mb-grip", "data-small":"", "aria-label":"Drag to move the D-pad"});
+    const grip = button(pad, "Drag", null, {id:"mb-grip", "data-small":"", "aria-label":"Drag to move the D-pad"}, "drag");
     button(pad, "→", () => move(3), {"aria-label":"Right"});
-    button(pad, "Undo", undo, {"data-small":""});
+    button(pad, "Undo", undo, {"data-small":""}, "undo");
     button(pad, "↓", () => move(2), {"aria-label":"Down"});
     const size = button(pad, "Size", () => {
       settings.size = (settings.size + 1) % padSizes.length;
       write("pad", settings);
       syncPad();
-    }, {"data-small":""});
+    }, {"data-small":""}, "size");
     let drag;
     grip.onpointerdown = event => {
       if (settings.locked || event.button !== 0 || drag) return;
@@ -398,6 +456,8 @@
 
     async function switchGame(index, requestedLevel) {
       switching = true;
+      clearCompletion();
+      levelNumber.hidden = true;
       splash.hidden = false;
       splashText.textContent = `Loading Microban ${packs[index].label}…`;
       splashRetry.hidden = true;
@@ -537,6 +597,10 @@
     function finishSwipe(x, y) {
       const dx = x - swipe.x;
       const dy = y - swipe.y;
+      if (swipe.tap && Math.hypot(dx, dy) <= 12 && !continuation.hidden) {
+        continueGame();
+        return;
+      }
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 22) return;
       const vertical = Math.abs(dy) > Math.abs(dx);
       move(vertical ? (dy > 0 ? 2 : 0) : (dx > 0 ? 3 : 1));
@@ -545,12 +609,13 @@
       if (event.target !== stage || event.button !== 0) return;
       touches.set(event.pointerId, {x:event.clientX, y:event.clientY});
       stage.setPointerCapture(event.pointerId);
-      if (touches.size === 1) swipe = {x:event.clientX, y:event.clientY};
+      if (touches.size === 1) swipe = {x:event.clientX, y:event.clientY, tap:true};
       if (touches.size === 2) beginPinch();
     });
     stage.addEventListener("pointermove", event => {
       if (!touches.has(event.pointerId)) return;
       touches.set(event.pointerId, {x:event.clientX, y:event.clientY});
+      if (swipe?.tap && Math.hypot(event.clientX - swipe.x, event.clientY - swipe.y) > 12) swipe.tap = false;
       if (pinch && touches.size >= 2) {
         const point = midpoint();
         zoom = clamp(pinch.zoom * point.gap / pinch.gap, .65, 4);
@@ -577,7 +642,9 @@
     window.addEventListener("keydown", event => {
       if (dialog.open || event.altKey || event.metaKey || event.ctrlKey) return;
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-      if (Object.hasOwn(keys, key)) move(keys[key]);
+      if ((key === "x" || key === " ") && !continuation.hidden) {
+        if (!event.repeat) continueGame();
+      } else if (Object.hasOwn(keys, key)) move(keys[key]);
       else if (key === "z" || key === "u") undo();
       else if (key === "r" && !event.repeat) restart();
       else if (key === "Escape") selectLevel.click();
@@ -589,21 +656,39 @@
     const win = engine.DoWin;
     engine.DoWin = function (...args) {
       const index = Number(engine.curlevel);
-      if (!engine.winning && levels.some(level => level.index === index)) {
+      if (!awaitingAdvance && !engine.winning && levels.some(level => level.index === index)) {
+        awaitingAdvance = true;
         write(completedKey(game, index), true);
-        notify(storageUnavailable ? "Level complete. Browser storage is unavailable." : "Completed");
+        notify(storageUnavailable ? "Level complete. Browser storage is unavailable." : "Completed", true);
+        continueButton.querySelector("span").textContent = "Next Level";
+        continuation.hidden = false;
       }
       return win.apply(this, args);
     };
     document.addEventListener("psplusLevelLoaded", event => {
-      if (!switching) write(`last:${game}`, Number(event.detail));
+      const index = Number(event.detail);
+      if (!switching) write(`last:${game}`, index);
+      const ordinal = levels.findIndex(entry => entry.index === index) + 1;
+      levelNumber.hidden = !ordinal;
+      if (ordinal) {
+        levelNumber.textContent = `${game + 1}-${ordinal}`;
+        levelNumber.setAttribute("aria-label", `Microban ${packs[game].label}, Level ${ordinal}`);
+      }
       resetView();
     });
     // Show the picker if the original engine reaches the end of a collection.
     const advance = engine.nextLevel;
     engine.nextLevel = function (...args) {
+      // The original engine calls nextLevel after its win animation.
+      if (awaitingAdvance) {
+        engine.winning = true;
+        engine.timer = 0;
+        return;
+      }
       const playing = !engine.textMode;
       const result = advance.apply(this, args);
+      if (engine.textMode) levelNumber.hidden = true;
+      continueButton.querySelector("span").textContent = "Continue";
       continuation.hidden = !engine.textMode || engine.titleScreen;
       if (playing && engine.textMode && engine.titleScreen) openPicker();
       return result;
