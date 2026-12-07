@@ -13,6 +13,7 @@
   #mb-stage{width:100%;height:100dvh}
   #mb-render-surface{position:absolute;top:50%;left:50%;width:100%;height:100%;transform:translate(-50%,-50%);pointer-events:none}
   #gameCanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #mb-box-guide{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
   #mb-start{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:var(--mb-surface);gap:8px}
   [hidden]{display:none!important}
   .mb-ui a{color:var(--mb-accent)}
@@ -20,7 +21,14 @@
 </head>
 <body>
 <main id="mb-stage" aria-label="Microban board">
-  <div id="mb-render-surface"><canvas id="gameCanvas" aria-label="Game board"></canvas></div>
+  <div id="mb-render-surface">
+    <canvas id="gameCanvas" aria-label="Game board"></canvas>
+    <svg id="mb-box-guide" aria-hidden="true" hidden>
+      <path id="mb-reachable" fill="#29725b" fill-opacity=".72"/>
+      <path id="mb-goals" fill="#e1a31b" stroke="#63420c" stroke-width="1.5"/>
+      <rect id="mb-selected-box" fill="none" stroke="#20604d" stroke-width="2.5" rx="3"/>
+    </svg>
+  </div>
   <div id="mb-start" class="mb-ui">
     <p role="status">Loading the original PuzzleScript engine…</p>
     <button type="button" hidden>Retry</button>
@@ -81,11 +89,107 @@
   const orientation = matchMedia("(orientation: portrait)");
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+  function planBoxPushes(width, height, blocked, player, origin) {
+    const cells = width * height;
+    const neighbors = new Int32Array(cells * 4).fill(-1);
+    for (let tile = 0; tile < cells; tile++) {
+      const y = tile % height;
+      const i = tile * 4;
+      if (y > 0) neighbors[i] = tile - 1;
+      if (tile >= height) neighbors[i + 1] = tile - height;
+      if (y + 1 < height) neighbors[i + 2] = tile + 1;
+      if (tile + height < cells) neighbors[i + 3] = tile + height;
+    }
+
+    const walkingQueue = new Int32Array(cells);
+    const visited = new Uint32Array(cells);
+    const walkedFrom = new Int32Array(cells);
+    const walkedDirection = new Uint8Array(cells);
+    let visit = 0;
+    function walk(from, box, target = -1) {
+      visit++;
+      walkingQueue[0] = from;
+      visited[from] = visit;
+      let end = 1;
+      for (let head = 0; head < end; head++) {
+        const tile = walkingQueue[head];
+        if (tile === target) return;
+        for (let dir = 0; dir < 4; dir++) {
+          const next = neighbors[tile * 4 + dir];
+          if (next < 0 || next === box || blocked[next] || visited[next] === visit) continue;
+          visited[next] = visit;
+          walkedFrom[next] = tile;
+          walkedDirection[next] = dir;
+          walkingQueue[end++] = next;
+        }
+      }
+    }
+
+    // Each push leaves the player at the box's previous tile. The box tile
+    // and incoming direction are enough to describe the next search state.
+    const initial = cells * 4;
+    const cameFrom = new Int32Array(initial + 1).fill(-1);
+    const queue = new Int32Array(initial + 1);
+    const destinations = new Map();
+    const candidates = new Int32Array(4);
+    queue[0] = initial;
+    let end = 1;
+    for (let head = 0; head < end; head++) {
+      const state = queue[head];
+      const box = state === initial ? origin : state >> 2;
+      const actor = state === initial ? player : neighbors[box * 4 + ((state + 2) % 4)];
+      let count = 0;
+      for (let dir = 0; dir < 4; dir++) {
+        const next = neighbors[box * 4 + dir];
+        const stance = neighbors[box * 4 + ((dir + 2) % 4)];
+        const successor = next * 4 + dir;
+        if (next < 0 || stance < 0 || blocked[next] || blocked[stance] || cameFrom[successor] !== -1) continue;
+        candidates[count++] = successor;
+      }
+      if (!count) continue;
+      walk(actor, box);
+      for (let i = 0; i < count; i++) {
+        const successor = candidates[i];
+        const stance = neighbors[box * 4 + ((successor + 2) % 4)];
+        if (visited[stance] !== visit) continue;
+        cameFrom[successor] = state;
+        queue[end++] = successor;
+        const next = successor >> 2;
+        if (next !== origin && !destinations.has(next)) destinations.set(next, successor);
+      }
+    }
+
+    function routeTo(target) {
+      const pushes = [];
+      for (let state = destinations.get(target); state !== initial; state = cameFrom[state]) pushes.push(state);
+      const route = [];
+      let box = origin;
+      let actor = player;
+      for (const state of pushes.reverse()) {
+        const dir = state % 4;
+        const stance = neighbors[box * 4 + ((dir + 2) % 4)];
+        walk(actor, box, stance);
+        const steps = [];
+        for (let tile = stance; tile !== actor; tile = walkedFrom[tile]) steps.push(walkedDirection[tile]);
+        route.push(...steps.reverse(), dir);
+        actor = box;
+        box = state >> 2;
+      }
+      return route;
+    }
+
+    return {destinations, neighbors, routeTo};
+  }
+
   async function start() {
     const engine = window;
     const canvas = document.querySelector("#gameCanvas");
     const renderSurface = canvas.parentElement;
     const stage = renderSurface.parentElement;
+    const boxGuide = document.querySelector("#mb-box-guide");
+    const reachablePath = document.querySelector("#mb-reachable");
+    const goalsPath = document.querySelector("#mb-goals");
+    const selectedBox = document.querySelector("#mb-selected-box");
     const splash = document.querySelector("#mb-start");
     const splashText = splash.querySelector("p");
     const splashRetry = splash.querySelector("button");
@@ -260,6 +364,9 @@
     let pending = null;
     let frame = null;
     let messageTimer;
+    let boxSelection = null;
+    let autoPush = null;
+    let lastAutoUndo = null;
     const previewCache = new Map();
     const padSizes = [{label:"Small", pixels:136}, {label:"Medium", pixels:158}, {label:"Large", pixels:198}];
     const settings = {visible:false, locked:false, size:1, portrait:[1, 1], landscape:[1, 1], ...read("pad", {})};
@@ -276,7 +383,8 @@
       offsetY = clamp(offsetY, -stage.clientHeight * zoom / 2, stage.clientHeight * zoom / 2);
       fit.hidden = zoom === 1 && offsetX === 0 && offsetY === 0;
       const baseScale = Math.min(1, stage.clientWidth / canvas.width, stage.clientHeight / canvas.height);
-      canvas.style.transform = `translate(${offsetX}px,${offsetY}px) scale(${baseScale * zoom})`;
+      const transform = `translate(${offsetX}px,${offsetY}px) scale(${baseScale * zoom})`;
+      canvas.style.transform = boxGuide.style.transform = transform;
     }
     function resetView() { zoom = 1; offsetX = offsetY = 0; positionView(); }
     function clearCompletion() {
@@ -298,6 +406,9 @@
       engine.nextLevel();
     }
     function startLevel(index) {
+      finishAutoPush();
+      clearBoxSelection();
+      lastAutoUndo = null;
       clearCompletion();
       engine.loadLevelFromState(engine.state, index);
       engine.updateLocalStorage();
@@ -306,16 +417,154 @@
       write(`last:${game}`, index);
       resetView();
     }
+    function canMove() {
+      return !switching && !dialog.open && !engine.textMode && !engine.winning && !engine.againing;
+    }
     function move(direction) {
-      if (switching || dialog.open || engine.textMode || engine.winning || engine.againing) return;
+      if (!canMove()) return;
+      finishAutoPush();
+      clearBoxSelection();
       engine.processInput(direction);
       engine.redraw();
     }
     function undo() {
-      if (!switching && !engine.textMode && !engine.winning) { engine.DoUndo(false, true); engine.redraw(); }
+      if (switching || engine.textMode) return;
+      finishAutoPush();
+      clearBoxSelection();
+      if (engine.winning) {
+        if (lastAutoUndo !== engine.backups.at(-1)) return;
+        clearCompletion();
+      }
+      engine.DoUndo(false, true);
+      engine.redraw();
     }
     function restart() {
-      if (!switching && !engine.textMode) { clearCompletion(); engine.DoRestart(false); engine.redraw(); }
+      if (switching || engine.textMode) return;
+      finishAutoPush();
+      clearBoxSelection();
+      clearCompletion();
+      engine.DoRestart(false);
+      engine.redraw();
+    }
+
+    function clearBoxSelection() {
+      boxSelection = null;
+      boxGuide.toggleAttribute("hidden", true);
+    }
+
+    function drawBoxGuide() {
+      if (!boxSelection) return;
+      const {height} = engine.level;
+      const {cellwidth:w, cellheight:h, xoffset:left, yoffset:top} = engine;
+      const radius = Math.min(w, h) * .19;
+      const x = tile => left + Math.floor(tile / height) * w;
+      const y = tile => top + (tile % height) * h;
+      const marks = [];
+      const goals = [];
+      for (const tile of boxSelection.destinations.keys()) {
+        const cx = x(tile) + w / 2;
+        const cy = y(tile) + h / 2;
+        if (engine.level.getCell(tile).get(boxSelection.targetId)) {
+          goals.push(`M${cx} ${cy - radius}l${radius} ${radius}l${-radius} ${radius}l${-radius} ${-radius}z`);
+        } else {
+          marks.push(`M${cx - radius} ${cy}a${radius} ${radius} 0 1 0 ${2 * radius} 0a${radius} ${radius} 0 1 0 ${-2 * radius} 0`);
+        }
+      }
+      const origin = boxSelection.origin;
+      boxGuide.setAttribute("viewBox", `0 0 ${canvas.width} ${canvas.height}`);
+      reachablePath.setAttribute("d", marks.join(""));
+      goalsPath.setAttribute("d", goals.join(""));
+      selectedBox.setAttribute("x", x(origin) + 2);
+      selectedBox.setAttribute("y", y(origin) + 2);
+      selectedBox.setAttribute("width", w - 4);
+      selectedBox.setAttribute("height", h - 4);
+      boxGuide.removeAttribute("hidden");
+    }
+
+    function tapBoard(clientX, clientY) {
+      if (!canMove()) return;
+      finishAutoPush();
+      const {level, cellwidth, cellheight, xoffset, yoffset} = engine;
+      const bounds = canvas.getBoundingClientRect();
+      const x = Math.floor(((clientX - bounds.left) * canvas.width / bounds.width - xoffset) / cellwidth);
+      const y = Math.floor(((clientY - bounds.top) * canvas.height / bounds.height - yoffset) / cellheight);
+      const inside = x >= 0 && x < level.width && y >= 0 && y < level.height;
+      const tile = x * level.height + y;
+      if (inside && boxSelection?.destinations.has(tile)) {
+        beginAutoPush(boxSelection, tile);
+        return;
+      }
+      const previousBox = boxSelection?.origin;
+      clearBoxSelection();
+      if (!inside || tile === previousBox) return;
+      const {crate, wall, player, target} = engine.state.objects;
+      if (!crate || !wall || !player || !target || !level.getCell(tile).get(crate.id)) return;
+      const [actor] = engine.getPlayerPositions();
+      if (actor === undefined) return;
+      const blocked = new Uint8Array(level.n_tiles);
+      for (let index = 0; index < blocked.length; index++) {
+        const cell = level.getCell(index);
+        blocked[index] = cell.get(wall.id) || (index !== tile && cell.get(crate.id));
+      }
+      boxSelection = {
+        ...planBoxPushes(level.width, level.height, blocked, actor, tile),
+        origin:tile, actor, crateId:crate.id, playerId:player.id, targetId:target.id
+      };
+      drawBoxGuide();
+      if (!boxSelection.destinations.size) notify("This box cannot be moved.");
+    }
+
+    function finishAutoPush() {
+      if (!autoPush) return;
+      const run = autoPush;
+      autoPush = null;
+      if (run.frame) cancelAnimationFrame(run.frame);
+      const changed = engine.backups.length > 0;
+      engine.backups = run.history;
+      if (changed) {
+        engine.addUndoState(run.before);
+        lastAutoUndo = engine.backups.at(-1);
+      }
+    }
+
+    function beginAutoPush(plan, target) {
+      clearBoxSelection();
+      const route = plan.routeTo(target);
+      const {origin, actor, neighbors, playerId, crateId} = plan;
+      const run = {
+        actor, neighbors, playerId, crateId, step:0, box:origin, history:engine.backups, before:engine.backupLevel()
+      };
+      const batch = Math.max(2, Math.ceil(route.length / 45));
+      // Keep native step backups separate and commit one undo entry for all
+      // moves the route actually made, including an interrupted route.
+      engine.backups = [];
+      autoPush = run;
+      function advance() {
+        try {
+          const end = Math.min(run.step + batch, route.length);
+          while (run.step < end && canMove()) {
+            const dir = route[run.step++];
+            const actor = run.neighbors[run.actor * 4 + dir];
+            const box = actor === run.box ? run.neighbors[run.box * 4 + dir] : run.box;
+            engine.processInput(dir);
+            if (!engine.level.getCell(actor).get(run.playerId) || !engine.level.getCell(box).get(run.crateId)) {
+              finishAutoPush();
+              notify("Auto-push stopped.");
+              break;
+            }
+            run.actor = actor;
+            run.box = box;
+          }
+          engine.redraw();
+        } catch (error) {
+          finishAutoPush();
+          throw error;
+        }
+        if (autoPush !== run) return;
+        if (run.step === route.length || !canMove()) finishAutoPush();
+        else run.frame = requestAnimationFrame(advance);
+      }
+      advance();
     }
 
     const limits = () => [Math.max(0, stage.clientWidth - pad.offsetWidth - 12), Math.max(0, stage.clientHeight - pad.offsetHeight - 12)];
@@ -460,6 +709,9 @@
 
     async function switchGame(index, requestedLevel) {
       switching = true;
+      finishAutoPush();
+      clearBoxSelection();
+      lastAutoUndo = null;
       clearCompletion();
       levelNumber.hidden = true;
       splash.hidden = false;
@@ -572,6 +824,8 @@
     packs.forEach(({label}, i) => button(tabs, `Microban ${label}`, () => selectPart(i, 0)));
     function openPicker() {
       if (dialog.open || switching) return;
+      finishAutoPush();
+      clearBoxSelection();
       const ordinal = levels.findIndex(({index}) => index === Number(engine.curlevel));
       dialog.showModal();
       selectPart(game, Math.floor(Math.max(0, ordinal) / 10));
@@ -601,8 +855,9 @@
     function finishSwipe(x, y) {
       const dx = x - swipe.x;
       const dy = y - swipe.y;
-      if (swipe.tap && Math.hypot(dx, dy) <= 12 && !continuation.hidden) {
-        continueGame();
+      if (swipe.tap && Math.hypot(dx, dy) <= 12) {
+        if (continuation.hidden) tapBoard(x, y);
+        else continueGame();
         return;
       }
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 22) return;
@@ -709,6 +964,7 @@
       renderSurface.style.height = `${Math.max(stage.clientHeight, boardHeight)}px`;
       resizeCanvas();
       positionView();
+      drawBoxGuide();
     };
 
     syncPad();
