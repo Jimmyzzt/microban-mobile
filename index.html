@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#17181b">
+<meta name="theme-color" content="#f7f5ef">
 <title>Microban I–IV</title>
 <link rel="icon" href="data:,">
 <style>
-  body{margin:0;background:#17181b;color:#f4f4f5;font:14px/1.35 system-ui,sans-serif}
+  :root{color-scheme:light;--mb-surface:#f7f5ef;--mb-button:#fffdfa;--mb-recess:#ece9e0;--mb-ink:#262c24;--mb-muted:#50594c;--mb-border:#b9bdb0;--mb-accent:#416b3b;--mb-selected:#e2edda}
+  body{margin:0;background:var(--mb-surface);color:var(--mb-ink);font:14px/1.35 system-ui,sans-serif}
   #mb-stage{width:100%;height:100dvh}
   #gameCanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-  #mb-start{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#17181b;gap:8px}
+  #mb-start{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:var(--mb-surface);gap:8px}
   [hidden]{display:none!important}
-  #mb-start a{color:#9edfff}
+  .mb-ui a{color:var(--mb-accent)}
 </style>
 </head>
 <body>
@@ -99,47 +100,46 @@
     let levels = [];
     const style = document.createElement("style");
     style.textContent = `
-      html.mb-active,html.mb-active body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#000;touch-action:auto}
+      html.mb-active,html.mb-active body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--mb-surface);touch-action:auto}
       .mb-active .tab,.mb-active .mobile-menu{display:none!important}
       #mb-stage{width:auto;height:auto;position:fixed;inset:env(safe-area-inset-top) calc(76px + env(safe-area-inset-right)) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden;touch-action:none}
       #mb-stage #gameCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;transform-origin:center;pointer-events:none;image-rendering:pixelated}
-      #mb-start{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#17181b;gap:8px;z-index:1}
+      #mb-start{z-index:1}
       #mb-start p{margin:0}
-      #mb-start a{color:#9edfff}
-      .mb-ui{box-sizing:border-box;font:14px/1.35 system-ui,sans-serif;color:#f4f4f5;touch-action:manipulation}
+      .mb-ui{box-sizing:border-box;font:14px/1.35 system-ui,sans-serif;color:var(--mb-ink);touch-action:manipulation}
       .mb-ui *{box-sizing:border-box}
       .mb-ui [hidden],.mb-ui[hidden]{display:none!important}
-      .mb-ui button,.mb-ui select{font:inherit;color:inherit;background:#292b31;border:1px solid #52545c;border-radius:6px;min-height:44px;padding:4px 8px;cursor:pointer}
+      .mb-ui button,.mb-ui select{font:inherit;color:inherit;background:var(--mb-button);border:1px solid var(--mb-border);border-radius:6px;min-height:44px;padding:4px 8px;cursor:pointer}
       .mb-ui button:disabled{opacity:.45;cursor:default}
-      .mb-ui button:focus-visible,.mb-ui select:focus-visible{outline:2px solid #9edfff;outline-offset:2px}
-      #mb-controls{position:fixed;inset:0 env(safe-area-inset-right) 0 auto;width:76px;background:#17181b;display:grid;grid-template-rows:repeat(4,1fr);gap:4px;padding:max(4px,env(safe-area-inset-top)) 4px max(4px,env(safe-area-inset-bottom));border-left:1px solid #33353b}
+      .mb-ui button:focus-visible,.mb-ui select:focus-visible{outline:2px solid var(--mb-accent);outline-offset:2px}
+      #mb-controls{position:fixed;inset:0 env(safe-area-inset-right) 0 auto;width:76px;background:var(--mb-surface);display:grid;grid-template-rows:repeat(4,1fr);gap:4px;padding:max(4px,env(safe-area-inset-top)) 4px max(4px,env(safe-area-inset-bottom));border-left:1px solid var(--mb-border)}
       #mb-controls button{font-size:12px;padding:3px}
-      #mb-controls button[aria-pressed=true],#mb-picker button[aria-pressed=true]{background:#314b59;border-color:#94cee5}
+      .mb-ui button[aria-pressed=true]{background:var(--mb-selected);border-color:var(--mb-accent)}
       #mb-fit{position:absolute;top:6px;right:6px}
       #mb-fit button{font-size:12px;min-height:40px}
       #mb-continue{position:absolute;bottom:8px;right:8px}
-      #mb-pad{position:absolute;left:0;top:0;width:min(158px,100%);height:158px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:3px;padding:4px;background:#1a1b1fff;border:1px solid #696b72;border-radius:9px;touch-action:none}
+      #mb-pad{position:absolute;left:0;top:0;width:min(var(--mb-pad-size),calc(100% - 12px));height:min(var(--mb-pad-size),calc(100% - 12px));display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:3px;padding:4px;background:var(--mb-surface);border:1px solid var(--mb-border);border-radius:9px;box-shadow:0 2px 8px #262c2426;touch-action:none}
       #mb-pad button{min-width:0;min-height:0;padding:0;touch-action:none;font-size:17px}
       #mb-pad [data-small]{font-size:11px}
-      #mb-grip{cursor:grab}
-      #mb-picker{border:1px solid #575962;background:#191a1d;color:#fafafa;border-radius:10px;padding:12px;width:min(640px,calc(100% - 20px));max-height:calc(100dvh - 20px);overflow:auto}
-      #mb-picker::backdrop{background:#000a}
+      #mb-grip:not(:disabled){cursor:grab}
+      #mb-picker{border:1px solid var(--mb-border);background:var(--mb-surface);border-radius:10px;padding:12px;width:min(640px,calc(100% - 20px));max-height:calc(100dvh - 20px);overflow:auto}
+      #mb-picker::backdrop{background:#262c2459}
       .mb-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
       #mb-picker h2{margin:0;font-size:18px}
       #mb-picker nav{margin:7px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-      #mb-picker p{margin:5px 0;color:#d0d1d5;font-size:12px}
+      #mb-picker p{margin:5px 0;color:var(--mb-muted);font-size:12px}
       #mb-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:6px 0}
-      #mb-cards button{min-width:0;background:#212227;padding:3px;display:grid;gap:3px;text-align:left;font-size:12px}
-      #mb-cards button[aria-current=true]{border-color:#94cee5}
-      #mb-cards span{padding:0 3px}
-      #mb-cards .mb-thumb{position:relative;display:block;height:clamp(34px,13vh,92px);padding:0;background:#0d0e10}
+      #mb-cards button{min-width:0;padding:3px;display:grid;gap:3px;text-align:left;font-size:12px}
+      #mb-cards button[aria-current=true]{border-color:var(--mb-accent)}
+      #mb-cards .mb-thumb{position:relative;display:block;height:clamp(34px,13vh,92px);background:var(--mb-recess);border-radius:3px}
       .mb-thumb canvas{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain;image-rendering:pixelated}
-      .mb-check{color:#a7e9ac;float:right}
+      .mb-label{display:flex;align-items:center;justify-content:space-between;gap:3px;min-height:21px;padding:0 3px}
+      .mb-check{display:grid;place-items:center;flex:none;width:21px;height:21px;border-radius:50%;background:#28603d;color:white;font-size:15px;line-height:1;font-weight:700}
       #mb-page{justify-content:center}
-      #mb-message{position:absolute;bottom:8px;left:8px;margin:0;padding:5px 7px;background:#17181be8;border-radius:4px;pointer-events:none}
+      #mb-message{position:absolute;bottom:8px;left:8px;margin:0;padding:5px 7px;background:var(--mb-surface);border:1px solid var(--mb-border);border-radius:4px;pointer-events:none}
       @media(orientation:portrait){
         #mb-stage{inset:env(safe-area-inset-top) env(safe-area-inset-right) calc(56px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
-        #mb-controls{inset:auto 0 0;width:auto;grid-template:1fr/repeat(4,minmax(0,1fr));height:calc(56px + env(safe-area-inset-bottom));padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));border-left:0;border-top:1px solid #33353b}
+        #mb-controls{inset:auto 0 0;width:auto;grid-template:1fr/repeat(4,minmax(0,1fr));height:calc(56px + env(safe-area-inset-bottom));padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));border-left:0;border-top:1px solid var(--mb-border)}
         #mb-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
         #mb-cards .mb-thumb{height:clamp(39px,8vh,64px)}
       }
@@ -218,7 +218,9 @@
     let frame = null;
     let messageTimer;
     const previewCache = new Map();
-    const settings = {visible:false, locked:false, portrait:[1, 1], landscape:[1, 1], ...read("pad", {})};
+    const padSizes = [{label:"Small", pixels:136}, {label:"Medium", pixels:158}, {label:"Large", pixels:198}];
+    const settings = {visible:false, locked:false, size:1, portrait:[1, 1], landscape:[1, 1], ...read("pad", {})};
+    if (!Number.isInteger(settings.size) || !padSizes[settings.size]) settings.size = 1;
 
     function notify(text) {
       clearTimeout(messageTimer);
@@ -270,6 +272,9 @@
       lock.textContent = settings.locked ? "Unlock" : "Lock";
       lock.setAttribute("aria-pressed", String(settings.locked));
       grip.disabled = settings.locked;
+      const {label, pixels} = padSizes[settings.size];
+      pad.style.setProperty("--mb-pad-size", `${pixels}px`);
+      size.setAttribute("aria-label", `Change D-pad size (${label})`);
       positionPad();
     }
     button(dock, "Undo", undo, {"aria-label":"Undo"});
@@ -279,16 +284,20 @@
       settings.visible = !settings.visible; write("pad", settings); syncPad();
     });
     button(fit, "Reset Zoom", resetView);
-    button(pad, "Undo", undo, {"data-small":""});
+    const lock = button(pad, "Lock", () => {
+      settings.locked = !settings.locked; write("pad", settings); syncPad();
+    }, {"data-small":""});
     button(pad, "↑", () => move(0), {"aria-label":"Up"});
     button(pad, "Restart", restart, {"data-small":""});
     button(pad, "←", () => move(1), {"aria-label":"Left"});
-    add("span", pad, {"aria-hidden":"true"});
-    button(pad, "→", () => move(3), {"aria-label":"Right"});
     const grip = button(pad, "Drag", null, {id:"mb-grip", "data-small":"", "aria-label":"Drag to move the D-pad"});
+    button(pad, "→", () => move(3), {"aria-label":"Right"});
+    button(pad, "Undo", undo, {"data-small":""});
     button(pad, "↓", () => move(2), {"aria-label":"Down"});
-    const lock = button(pad, "Lock", () => {
-      settings.locked = !settings.locked; write("pad", settings); syncPad();
+    const size = button(pad, "Size", () => {
+      settings.size = (settings.size + 1) % padSizes.length;
+      write("pad", settings);
+      syncPad();
     }, {"data-small":""});
     let drag;
     grip.onpointerdown = event => {
@@ -431,9 +440,11 @@
         if (part === game && entry.index === Number(engine.curlevel)) card.setAttribute("aria-current", "true");
         const preview = add("span", card, {class:"mb-thumb"});
         thumbnail(preview, entry);
-        const label = add("span", card, {text:`Level ${start + i + 1}`});
+        const name = `Level ${start + i + 1}`;
+        const label = add("span", card, {class:"mb-label", text:name});
         if (read(completedKey(part, entry.index), false)) {
-          add("span", label, {class:"mb-check", "aria-label":"Completed", text:"✓"});
+          card.setAttribute("aria-label", `${name}, completed`);
+          add("span", label, {class:"mb-check", "aria-hidden":"true", text:"✓"});
         }
       });
       const pages = Math.ceil(selected.length / 10);
@@ -489,8 +500,7 @@
         if (request.signal.aborted) return;
         details.textContent = "The original game could not load.";
         button(cards, "Retry", () => selectPart(index, initial));
-        const link = add("a", cards, {href:sourceURL(index), text:"Open original game"});
-        link.style.color = "#9edfff";
+        add("a", cards, {href:sourceURL(index), text:"Open original game"});
       } finally {
         if (pending === request) clearPending();
       }
@@ -524,23 +534,18 @@
       swipe = null;
       pinch = {gap:point.gap, zoom, x:(point.x - offsetX) / zoom, y:(point.y - offsetY) / zoom};
     }
-    function swipeTo(x, y) {
+    function finishSwipe(x, y) {
       const dx = x - swipe.x;
       const dy = y - swipe.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 22) return;
       const vertical = Math.abs(dy) > Math.abs(dx);
-      const distance = vertical ? dy : dx;
-      const direction = vertical ? (distance > 0 ? 2 : 0) : (distance > 0 ? 3 : 1);
-      const steps = Math.min(8, Math.floor(Math.abs(distance) / 22));
-      for (let i = 0; i < steps; i++) move(direction);
-      swipe.x = vertical ? x : swipe.x + Math.sign(dx) * steps * 22;
-      swipe.y = vertical ? swipe.y + Math.sign(dy) * steps * 22 : y;
+      move(vertical ? (dy > 0 ? 2 : 0) : (dx > 0 ? 3 : 1));
     }
     stage.addEventListener("pointerdown", event => {
       if (event.target !== stage || event.button !== 0) return;
       touches.set(event.pointerId, {x:event.clientX, y:event.clientY});
       stage.setPointerCapture(event.pointerId);
-      if (touches.size === 1) swipe = {x:event.clientX, y:event.clientY, since:performance.now()};
+      if (touches.size === 1) swipe = {x:event.clientX, y:event.clientY};
       if (touches.size === 2) beginPinch();
     });
     stage.addEventListener("pointermove", event => {
@@ -552,12 +557,12 @@
         offsetX = point.x - pinch.x * zoom;
         offsetY = point.y - pinch.y * zoom;
         positionView();
-      } else if (swipe && performance.now() - swipe.since > 90) swipeTo(event.clientX, event.clientY);
+      }
     });
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
       stage.addEventListener(type, event => {
         if (!touches.has(event.pointerId)) return;
-        if (type === "pointerup" && swipe) swipeTo(event.clientX, event.clientY);
+        if (type === "pointerup" && swipe) finishSwipe(event.clientX, event.clientY);
         touches.delete(event.pointerId);
         if (touches.size >= 2) beginPinch();
         else pinch = null;
