@@ -597,9 +597,9 @@
       size.setAttribute("aria-label", `Change D-pad size (${label})`);
       positionPad();
     }
-    button(dock, "Undo", undo, {}, "undo");
-    button(dock, "Restart", restart, {}, "restart");
     const selectLevel = button(dock, "Select Level", openPicker, {}, "levels");
+    button(dock, "Restart", restart, {}, "restart");
+    button(dock, "Undo", undo, {}, "undo");
     const toggle = button(dock, "D-pad", () => {
       settings.visible = !settings.visible; write("pad", settings); syncPad();
     }, {}, "pad");
@@ -902,6 +902,23 @@
         if (!touches.size) swipe = null;
       });
     }
+    let wheelTravel = 0;
+    let lastWheelAt = 0;
+    stage.addEventListener("wheel", event => {
+      const {deltaMode, deltaX, deltaY} = event;
+      if (event.ctrlKey || dialog.open || deltaY >= 0 || Math.abs(deltaX) > -deltaY) {
+        wheelTravel = 0;
+        return;
+      }
+      event.preventDefault();
+      const now = performance.now();
+      if (now - lastWheelAt > 180) wheelTravel = 0;
+      lastWheelAt = now;
+      wheelTravel -= deltaY;
+      if (deltaMode === WheelEvent.DOM_DELTA_PIXEL && wheelTravel < 60) return;
+      wheelTravel = 0;
+      undo();
+    }, {passive:false});
     // Suppress the upstream touch listener while the mobile overlay is active.
     for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
       window.addEventListener(type, event => event.stopImmediatePropagation(), {capture:true, passive:true});
