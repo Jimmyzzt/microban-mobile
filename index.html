@@ -52,6 +52,19 @@
   const sourceURL = part => `https://auroriax.github.io/PuzzleScript/play.html?p=${packs[part].gist}`;
   const sourceCache = new Map();
 
+  async function hasKnownDecorationRules(source) {
+    // All four collections use this rule block. The wall decoration settles
+    // at level start, and the final group handles the actual crate push.
+    const rules = source.match(/^RULES[ \t]*\r?\n=+[ \t]*\r?\n([\s\S]*?)^={4,}[ \t]*\r?$/im)?.[1];
+    if (!rules || !globalThis.crypto?.subtle) return false;
+    const bytes = new TextEncoder().encode(rules.replace(/\s+/g, "").toLowerCase());
+    const digest = await crypto.subtle.digest("SHA-256", bytes).catch(() => null);
+    if (!digest) return false;
+    const hash = new Uint8Array(digest);
+    return Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("") ===
+      "584432cbe317a383c663e052a795435bf968a3424bc1853be7fdab38aedeef9f";
+  }
+
   async function loadSource(part) {
     if (!sourceCache.has(part)) {
       const url = `https://api.github.com/gists/${packs[part].gist}`;
@@ -388,6 +401,9 @@
     let boxSelection = null;
     let targetSelection = null;
     let autoRoute = null;
+    let sampledRoutes = false;
+    let forceBoardPaint = false;
+    let settledPaint = null;
     let lastAutoUndo = null;
     const previewCache = new Map();
     const padSizes = [{label:"Small", pixels:136}, {label:"Medium", pixels:158}, {label:"Large", pixels:198}];
@@ -653,7 +669,7 @@
       const run = autoRoute;
       autoRoute = null;
       if (run.frame) cancelAnimationFrame(run.frame);
-      const changed = engine.backups.length > 0;
+      const changed = run.changed || engine.backups.length > 0;
       engine.backups = run.history;
       if (changed) {
         engine.addUndoState(run.before);
@@ -661,34 +677,113 @@
       }
     }
 
+    function paintRouteTiles(tiles) {
+      const {level, cellwidth:w, cellheight:h, xoffset:left, yoffset:top} = engine;
+      const ctx = engine.ctx;
+      const atlas = engine.spritesheetCanvas;
+      const columns = Math.ceil(Math.sqrt(engine.sprites.length));
+      ctx.fillStyle = engine.state.bgcolor;
+      for (const tile of tiles) {
+        if (tile < 0) continue;
+        const x = left + Math.floor(tile / level.height) * w;
+        const y = top + (tile % level.height) * h;
+        ctx.fillRect(x, y, w, h);
+        const cell = level.getCell(tile);
+        for (let id = 0; id < engine.state.objectCount; id++) {
+          if (cell.get(id)) {
+            ctx.drawImage(atlas, (id % columns) * w, Math.floor(id / columns) * h, w, h, x, y, w, h);
+          }
+        }
+      }
+    }
+
+    function sampleRoute(run, route, end) {
+      const level = engine.level;
+      const actorBefore = run.actor;
+      const boxBefore = run.box;
+      if (!level.getCell(actorBefore).get(run.playerId) ||
+          (boxBefore >= 0 && !level.getCell(boxBefore).get(run.crateId))) {
+        finishAutoRoute();
+        return;
+      }
+      while (run.step < end) {
+        const dir = route[run.step++];
+        const next = run.neighbors[run.actor * 4 + dir];
+        if (run.box >= 0 && next === run.box) run.box = run.neighbors[run.box * 4 + dir];
+        run.actor = next;
+      }
+      function setObject(tile, id, present) {
+        if (tile < 0) return;
+        const cell = level.getCell(tile);
+        if (present) cell.ibitset(id);
+        else cell.ibitclear(id);
+        level.setCell(tile, cell);
+      }
+      setObject(actorBefore, run.playerId, false);
+      setObject(boxBefore, run.crateId, false);
+      setObject(run.actor, run.playerId, true);
+      setObject(run.box, run.crateId, true);
+      run.changed = true;
+      paintRouteTiles(new Set([actorBefore, boxBefore, run.actor, run.box]));
+      if (run.step === route.length) engine.checkWin();
+    }
+
     function beginAutoRoute(board, route, box = -1) {
       clearBoardSelection();
       const {actor, neighbors, playerId, crateId} = board;
+      const sampled = sampledRoutes && route.length >= (engine.level.n_tiles >= 400 ? 30 : 160);
       const run = {
-        actor, neighbors, playerId, crateId, step:0, box, history:engine.backups, before:engine.backupLevel()
+        actor, neighbors, playerId, crateId, step:0, box, sampled, changed:false,
+        history:engine.backups, before:engine.backupLevel()
       };
-      const batch = Math.max(2, Math.ceil(route.length / 45));
+      const batch = Math.max(2, Math.ceil(route.length / (sampled ? 75 : 45)));
+      const metadata = engine.state.metadata;
+      const redrawsEachFrame = "tween_length" in metadata || "smoothscreen" in metadata;
       // Keep native step backups separate and commit one undo entry for all
       // moves the route actually made, including an interrupted route.
       engine.backups = [];
       autoRoute = run;
+      if (sampled) {
+        // The known game only moves the player and selected crate on this path.
+        // Settle any previous tween before repainting only the changed tiles.
+        const painted = settledPaint?.level === engine.level && settledPaint.movements === engine.currentMovedEntities;
+        engine.currentMovedEntities = {};
+        engine.tweentimer = engine.tweeninterval;
+        if (painted) settledPaint.movements = engine.currentMovedEntities;
+        else {
+          forceBoardPaint = true;
+          try { engine.redraw(); }
+          catch (error) { finishAutoRoute(); throw error; }
+          finally { forceBoardPaint = false; }
+        }
+      }
       function advance() {
         try {
           const end = Math.min(run.step + batch, route.length);
-          while (run.step < end && canMove()) {
-            const dir = route[run.step++];
-            const actor = run.neighbors[run.actor * 4 + dir];
-            const box = run.box >= 0 && actor === run.box ? run.neighbors[run.box * 4 + dir] : run.box;
-            engine.processInput(dir);
-            if (!engine.level.getCell(actor).get(run.playerId) || (box >= 0 && !engine.level.getCell(box).get(run.crateId))) {
-              finishAutoRoute();
-              notify(run.box >= 0 ? "Auto-push stopped." : "Auto-walk stopped.");
-              break;
+          if (sampled && canMove()) {
+            sampleRoute(run, route, end);
+          } else {
+            const deadline = performance.now() + 6;
+            while (run.step < end && canMove()) {
+              const dir = route[run.step++];
+              const actor = run.neighbors[run.actor * 4 + dir];
+              const box = run.box >= 0 && actor === run.box ? run.neighbors[run.box * 4 + dir] : run.box;
+              engine.processInput(dir);
+              if (engine.backups.length) {
+                run.changed = true;
+                engine.backups.length = 0;
+              }
+              if (!engine.level.getCell(actor).get(run.playerId) || (box >= 0 && !engine.level.getCell(box).get(run.crateId))) {
+                finishAutoRoute();
+                notify(run.box >= 0 ? "Auto-push stopped." : "Auto-walk stopped.");
+                break;
+              }
+              run.actor = actor;
+              run.box = box;
+              if (performance.now() >= deadline) break;
             }
-            run.actor = actor;
-            run.box = box;
+            if (!redrawsEachFrame) engine.redraw();
           }
-          engine.redraw();
         } catch (error) {
           finishAutoRoute();
           throw error;
@@ -697,7 +792,7 @@
         if (run.step === route.length || !canMove()) finishAutoRoute();
         else run.frame = requestAnimationFrame(advance);
       }
-      advance();
+      run.frame = requestAnimationFrame(advance);
     }
 
     const limits = () => [Math.max(0, stage.clientWidth - pad.offsetWidth - 12), Math.max(0, stage.clientHeight - pad.offsetHeight - 12)];
@@ -854,7 +949,16 @@
       splashLink.hidden = true;
       try {
         const source = await loadSource(index);
+        const knownRules = await hasKnownDecorationRules(source);
         engine.compile(["restart"], source);
+        const {rules, lateRules, loopPoint, metadata, winconditions, objects} = engine.state;
+        const [win] = winconditions;
+        sampledRoutes = knownRules && rules.length === 22 && !lateRules.length &&
+          winconditions.length === 1 && win[0] === 1 &&
+          win[1].get(objects.target.id) && win[2].get(objects.crate.id) &&
+          !Object.keys(loopPoint).length && "run_rules_on_level_start" in metadata &&
+          !("flickscreen" in metadata || "zoomscreen" in metadata || "smoothscreen" in metadata ||
+            "realtime_interval" in metadata || "runtime_metadata_twiddling" in metadata);
         const entries = getLevels(engine);
         if (!entries.length) throw new Error("The original source did not return any playable levels");
         game = index;
@@ -1119,7 +1223,22 @@
       return result;
     };
 
+    const redrawBoard = engine.redraw;
+    engine.redraw = function () {
+      const level = engine.level;
+      const movements = engine.currentMovedEntities;
+      const settled = engine.tweentimer >= engine.tweeninterval;
+      if (!forceBoardPaint && !engine.textMode) {
+        if (autoRoute?.sampled) return;
+        if (sampledRoutes && level.n_tiles >= 400 && settled &&
+            settledPaint?.level === level && settledPaint.movements === movements) return;
+      }
+      redrawBoard();
+      settledPaint = !engine.textMode && settled ? {level, movements} : null;
+    };
+
     const resizeCanvas = engine.canvasResize;
+    window.removeEventListener("resize", resizeCanvas);
     engine.canvasResize = function () {
       // PuzzleScript rounds tiles to whole sprite pixels. Give it enough
       // bitmap space for every tile before fitting the canvas to the screen.
@@ -1128,7 +1247,9 @@
       const boardHeight = engine.textMode ? 0 : engine.level.height * spriteSize;
       renderSurface.style.width = `${Math.max(stage.clientWidth, boardWidth)}px`;
       renderSurface.style.height = `${Math.max(stage.clientHeight, boardHeight)}px`;
-      resizeCanvas();
+      forceBoardPaint = true;
+      try { resizeCanvas(); }
+      finally { forceBoardPaint = false; }
       positionView();
       drawBoxGuide();
     };
