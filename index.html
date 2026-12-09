@@ -275,18 +275,17 @@
       #mb-picker nav{margin:7px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
       #mb-picker p{margin:5px 0;color:var(--mb-muted);font-size:12px}
       #mb-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:6px 0}
-      #mb-cards button{min-width:0;padding:3px;display:grid;gap:3px;text-align:left;font-size:12px}
+      #mb-cards button{min-width:0;padding:3px;display:grid;gap:3px;font-size:12px}
       #mb-cards button[aria-current=true]{border-color:var(--mb-accent)}
       #mb-cards .mb-thumb{position:relative;display:block;height:clamp(34px,13vh,92px);background:var(--mb-recess);border-radius:3px}
       .mb-thumb canvas{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain;image-rendering:pixelated}
-      .mb-label{display:flex;align-items:center;justify-content:space-between;gap:3px;min-height:21px;padding:0 3px}
-      .mb-check{display:grid;place-items:center;flex:none;width:21px;height:21px;border-radius:50%;background:#28603d;color:white;font-size:15px;line-height:1;font-weight:700}
+      .mb-label{display:flex;align-items:center;justify-content:center;gap:2px;min-height:21px}
+      .mb-check{display:grid;place-items:center;flex:none;width:14px;height:14px;border-radius:50%;background:#28603d;color:white;font-size:11px;line-height:1;font-weight:700}
       #mb-page{justify-content:center}
       #mb-message{position:absolute;bottom:8px;left:8px;margin:0;padding:5px 7px;background:var(--mb-surface);border:1px solid var(--mb-border);border-radius:4px;pointer-events:none}
       @media(orientation:portrait){
         #mb-stage{inset:env(safe-area-inset-top) env(safe-area-inset-right) calc(56px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
         #mb-controls{inset:auto 0 0;width:auto;grid-template:1fr/repeat(4,minmax(0,1fr));height:calc(56px + env(safe-area-inset-bottom));padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));border-left:0;border-top:1px solid var(--mb-border)}
-        #mb-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
         #mb-cards .mb-thumb{height:clamp(39px,8vh,64px)}
       }
       @media(orientation:landscape) and (max-height:390px){
@@ -994,10 +993,11 @@
         if (part === game && entry.index === Number(engine.curlevel)) card.setAttribute("aria-current", "true");
         const preview = add("span", card, {class:"mb-thumb"});
         thumbnail(preview, entry);
-        const name = `Level ${start + i + 1}`;
-        const label = add("span", card, {class:"mb-label", text:name});
-        if (read(completedKey(part, entry.index), false)) {
-          card.setAttribute("aria-label", `${name}, completed`);
+        const number = start + i + 1;
+        const completed = read(completedKey(part, entry.index), false);
+        card.setAttribute("aria-label", `Level ${number}${completed ? ", completed" : ""}`);
+        const label = add("span", card, {class:"mb-label", text:String(number)});
+        if (completed) {
           add("span", label, {class:"mb-check", "aria-hidden":"true", text:"✓"});
         }
       });
