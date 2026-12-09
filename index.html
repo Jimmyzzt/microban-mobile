@@ -253,7 +253,7 @@
       .mb-ui button:disabled{opacity:.45;cursor:default}
       .mb-ui button:focus-visible,.mb-ui select:focus-visible{outline:2px solid var(--mb-accent);outline-offset:2px}
       #mb-controls{position:fixed;inset:0 env(safe-area-inset-right) 0 auto;width:76px;background:var(--mb-surface);display:grid;grid-template-rows:repeat(4,1fr);gap:4px;padding:max(4px,env(safe-area-inset-top)) 4px max(4px,env(safe-area-inset-bottom));border-left:1px solid var(--mb-border)}
-      #mb-controls button{font-size:12px;padding:3px}
+      #mb-controls button{font-size:12px;padding:3px;border-radius:0}
       .mb-ui button[aria-pressed=true]{background:var(--mb-selected);border-color:var(--mb-accent)}
       #mb-fit{position:absolute;top:6px;right:6px}
       #mb-fit button{font-size:12px;min-height:40px}
@@ -271,21 +271,27 @@
       #mb-picker{border:1px solid var(--mb-border);background:var(--mb-surface);border-radius:10px;padding:12px;width:min(640px,calc(100% - 20px));max-height:calc(100dvh - 20px);overflow:hidden}
       #mb-picker[open]{display:flex;flex-direction:column}
       #mb-picker::backdrop{background:#262c2459}
-      .mb-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
-      #mb-picker h2{margin:0;font-size:18px}
-      #mb-picker nav{margin:7px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
-      #mb-picker nav button{padding-inline:3px;font-size:12px}
-      #mb-picker p{margin:5px 0;color:var(--mb-muted);font-size:12px}
-      #mb-cards{--mb-thumb-height:clamp(34px,13vh,92px);--mb-card-height:calc(var(--mb-thumb-height) + 32px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-content:start;gap:5px;margin:6px 0 0;min-height:0;max-height:calc(3.75 * (var(--mb-card-height) + 5px) - 5px);overflow:auto;overscroll-behavior:contain}
+      #mb-picker-heading{display:flex;align-items:center;gap:8px}
+      #mb-picker h2{margin:0;font-size:16px;line-height:1.2}
+      #mb-picker-heading p{flex:1;margin:0;color:var(--mb-muted);font-size:12px}
+      #mb-picker-heading button{flex:none;width:32px;min-height:28px;padding:0;background:transparent;border:0;border-radius:0}
+      @media(hover:hover){
+        #mb-picker-heading button:hover{background:#e8aaa6}
+      }
+      #mb-picker nav{margin-top:2px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+      #mb-picker nav button{min-height:24px;padding:2px 0 3px;font-size:clamp(10px,3vw,12px);line-height:1.2;white-space:nowrap;background:transparent;border:0;border-bottom:1px solid var(--mb-border);border-radius:0}
+      #mb-picker nav button[aria-pressed=true]{color:var(--mb-accent);font-weight:600;box-shadow:inset 0 -2px var(--mb-accent)}
+      #mb-cards{--mb-thumb-height:clamp(34px,13vh,92px);--mb-card-height:calc(var(--mb-thumb-height) + 32px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-content:start;gap:5px;margin:3px 0 0;min-height:0;max-height:calc(3.75 * (var(--mb-card-height) + 5px) - 5px);overflow:auto;overscroll-behavior:contain}
       #mb-cards button{min-width:0;padding:3px;display:grid;gap:3px;font-size:12px}
       #mb-cards .mb-level-card{min-height:var(--mb-card-height)}
-      #mb-cards button:focus-visible{outline-offset:-2px}
-      #mb-cards button[aria-current=true]{border-color:var(--mb-accent)}
+      #mb-cards button[aria-current=true]{outline:1px solid var(--mb-accent);outline-offset:-2px}
+      #mb-cards button:focus-visible{outline:2px solid var(--mb-accent);outline-offset:-2px}
+      #mb-cards .mb-completed{border-color:#a6c49c}
+      #mb-cards .mb-completed .mb-label{background:var(--mb-selected);border-radius:3px}
       #mb-cards > a{grid-column:span 4;align-self:center}
       #mb-cards .mb-thumb{position:relative;display:block;height:var(--mb-thumb-height);background:var(--mb-recess);border-radius:3px}
       .mb-thumb canvas{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain;image-rendering:pixelated}
-      .mb-label{display:flex;align-items:center;justify-content:center;gap:2px;min-height:21px}
-      .mb-check{display:grid;place-items:center;flex:none;width:14px;height:14px;border-radius:50%;background:#28603d;color:white;font-size:11px;line-height:1;font-weight:700}
+      .mb-label{display:grid;place-items:center;min-height:21px}
       #mb-message{position:absolute;bottom:8px;left:8px;margin:0;padding:5px 7px;background:var(--mb-surface);border:1px solid var(--mb-border);border-radius:4px;pointer-events:none}
       @media(orientation:portrait){
         #mb-stage{inset:env(safe-area-inset-top) env(safe-area-inset-right) calc(56px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
@@ -294,10 +300,7 @@
       }
       @media(orientation:landscape) and (max-height:390px){
         #mb-picker{padding:5px}
-        #mb-picker button{min-height:34px}
-        #mb-picker nav{margin:4px 0}
-        #mb-picker p{margin:2px 0}
-        #mb-cards{--mb-thumb-height:clamp(18px,calc(20dvh - 46px),34px);margin-top:3px}
+        #mb-cards{--mb-thumb-height:clamp(18px,calc(20dvh - 46px),34px)}
       }
     `;
     document.head.append(style);
@@ -377,11 +380,11 @@
     const message = add("p", stage, {id:"mb-message", class:"mb-ui", role:"status", hidden:""});
     const pad = add("div", stage, {id:"mb-pad", class:"mb-ui", role:"group", "aria-label":"Floating D-pad", hidden:""});
     const dialog = add("dialog", document.body, {id:"mb-picker", class:"mb-ui", "aria-labelledby":"mb-label"});
-    const heading = add("div", dialog, {class:"mb-row"});
+    const heading = add("div", dialog, {id:"mb-picker-heading"});
     add("h2", heading, {id:"mb-label", text:"Select a Level"});
+    const details = add("p", heading, {role:"status"});
     button(heading, "", () => dialog.close(), {"aria-label":"Close", title:"Close"}, "close");
     const tabs = add("nav", dialog, {"aria-label":"Choose a Microban collection"});
-    const details = add("p", dialog, {role:"status"});
     const cards = add("div", dialog, {id:"mb-cards"});
 
     let zoom = 1;
@@ -1001,10 +1004,8 @@
         const number = i + 1;
         const completed = read(completedKey(part, entry.index), false);
         card.setAttribute("aria-label", `Level ${number}${completed ? ", completed" : ""}`);
-        const label = add("span", card, {class:"mb-label", text:String(number)});
-        if (completed) {
-          add("span", label, {class:"mb-check", "aria-hidden":"true", text:"✓"});
-        }
+        card.classList.toggle("mb-completed", completed);
+        add("span", card, {class:"mb-label", text:String(number)});
       });
       cards.scrollTop = scrollTop;
     }
