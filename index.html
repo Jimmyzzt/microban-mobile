@@ -272,7 +272,8 @@
       #mb-picker::backdrop{background:#262c2459}
       .mb-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
       #mb-picker h2{margin:0;font-size:18px}
-      #mb-picker nav{margin:7px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+      #mb-picker nav{margin:7px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+      #mb-picker nav button{padding-inline:3px;font-size:12px}
       #mb-picker p{margin:5px 0;color:var(--mb-muted);font-size:12px}
       #mb-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:6px 0}
       #mb-cards button{min-width:0;padding:3px;display:grid;gap:3px;font-size:12px}
