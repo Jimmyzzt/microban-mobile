@@ -14,7 +14,7 @@ The page loads the PuzzleScript Plus engine and fetches each collection from its
 - The label above the board shows the collection and level, such as **1-13** for Microban I, level 13.
 - After completing a level, press **X** or **Space**, tap the board away from the controls, or choose **Next Level**.
 - On a keyboard, use the arrows or WASD to move, Z or U to undo, R to restart, and Esc to open level selection.
-- On a desktop, scroll the mouse wheel up over the board to undo.
+- On a desktop, scroll up over the board to undo and down to redo. A new move clears the redo history.
 
 Completed levels, the last open level, and the D-pad position and size are saved in your browser for this site. Reloading starts the current level from its initial board.
 

@@ -405,6 +405,7 @@
     let forceBoardPaint = false;
     let settledPaint = null;
     let lastAutoUndo = null;
+    const redoHistory = [];
     const previewCache = new Map();
     const visiblePreviews = new IntersectionObserver(entries => {
       for (const {target, isIntersecting} of entries) {
@@ -500,18 +501,36 @@
       if (!canMove()) return;
       finishAutoRoute();
       clearBoardSelection();
-      engine.processInput(direction);
+      if (engine.processInput(direction)) redoHistory.length = 0;
       engine.redraw();
     }
     function undo() {
-      if (switching || engine.textMode) return;
+      if (switching || dialog.open || engine.textMode) return;
       finishAutoRoute();
       clearBoardSelection();
-      if (engine.winning) {
-        if (lastAutoUndo !== engine.backups.at(-1)) return;
-        clearCompletion();
-      }
+      const history = engine.backups;
+      if (!history.length) return;
+      const wasAutoRoute = lastAutoUndo === history.at(-1);
+      const won = engine.winning;
+      if (won && !wasAutoRoute) return;
+      const board = engine.backupLevel();
       engine.DoUndo(false, true);
+      if (engine.backups !== history) {
+        redoHistory.push({board, wasAutoRoute, won});
+        if (won) clearCompletion();
+      }
+      engine.redraw();
+    }
+    function redo() {
+      if (!canMove()) return;
+      finishAutoRoute();
+      const next = redoHistory.pop();
+      if (!next) return;
+      clearBoardSelection();
+      engine.addUndoState(engine.backupLevel());
+      if (next.wasAutoRoute) lastAutoUndo = engine.backups.at(-1);
+      engine.restoreLevel(next.board, true);
+      if (next.won) engine.DoWin();
       engine.redraw();
     }
     function restart() {
@@ -519,6 +538,7 @@
       finishAutoRoute();
       clearBoardSelection();
       clearCompletion();
+      redoHistory.length = 0;
       engine.DoRestart(false);
       engine.redraw();
     }
@@ -678,6 +698,7 @@
       const changed = run.changed || engine.backups.length > 0;
       engine.backups = run.history;
       if (changed) {
+        redoHistory.length = 0;
         engine.addUndoState(run.before);
         lastAutoUndo = engine.backups.at(-1);
       }
@@ -1156,18 +1177,19 @@
     let lastWheelAt = 0;
     stage.addEventListener("wheel", event => {
       const {deltaMode, deltaX, deltaY} = event;
-      if (event.ctrlKey || dialog.open || deltaY >= 0 || Math.abs(deltaX) > -deltaY) {
+      if (event.ctrlKey || dialog.open || !deltaY || Math.abs(deltaX) > Math.abs(deltaY)) {
         wheelTravel = 0;
         return;
       }
       event.preventDefault();
       const now = performance.now();
-      if (now - lastWheelAt > 180) wheelTravel = 0;
+      if (now - lastWheelAt > 180 || wheelTravel * deltaY < 0) wheelTravel = 0;
       lastWheelAt = now;
-      wheelTravel -= deltaY;
-      if (deltaMode === WheelEvent.DOM_DELTA_PIXEL && wheelTravel < 60) return;
+      wheelTravel += deltaY;
+      if (deltaMode === WheelEvent.DOM_DELTA_PIXEL && Math.abs(wheelTravel) < 60) return;
       wheelTravel = 0;
-      undo();
+      if (deltaY < 0) undo();
+      else redo();
     }, {passive:false});
     // Suppress the upstream touch listener while the mobile overlay is active.
     for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
@@ -1201,6 +1223,7 @@
       return win.apply(this, args);
     };
     document.addEventListener("psplusLevelLoaded", event => {
+      redoHistory.length = 0;
       const index = Number(event.detail);
       if (!switching) write(`last:${game}`, index);
       const ordinal = levels.findIndex(entry => entry.index === index) + 1;
