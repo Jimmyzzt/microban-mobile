@@ -10,7 +10,7 @@ The page loads the PuzzleScript Plus engine and fetches each collection from its
 - Tap a box to reveal reachable tiles. Green dots mark reachable floor tiles and gold diamonds mark reachable targets. Tap a marked tile to push the box there automatically. **Undo** reverses the whole route.
 - With no box selected, tap a reachable floor tile to walk there without pushing. Or press and hold an empty tile to highlight the boxes that can reach it, then tap a highlighted box to push it there. **Undo** reverses either route in one step.
 - The toolbar sits below the board in portrait and to its right in landscape. Tap **D-pad** to show the floating controls. Hold **Drag** in the center to move the pad, use **Lock** at top left to fix its position, and tap **Size** at bottom right to cycle through three sizes. **Undo** is at bottom left and **Restart** is at top right.
-- **Select Level** shows ten thumbnails per page with level numbers and completion marks. Switch collections using the tabs.
+- **Select Level** shows each collection in a scrollable grid with five thumbnails per row, level numbers, and completion marks. Switch collections using the tabs.
 - The label above the board shows the collection and level, such as **1-13** for Microban I, level 13.
 - After completing a level, press **X** or **Space**, tap the board away from the controls, or choose **Next Level**.
 - On a keyboard, use the arrows or WASD to move, Z or U to undo, R to restart, and Esc to open level selection.

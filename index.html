@@ -268,31 +268,36 @@
       #mb-pad .mb-icon-button svg{width:15px;height:15px}
       .mb-icon-only{width:44px}
       #mb-grip:not(:disabled){cursor:grab}
-      #mb-picker{border:1px solid var(--mb-border);background:var(--mb-surface);border-radius:10px;padding:12px;width:min(640px,calc(100% - 20px));max-height:calc(100dvh - 20px);overflow:auto}
+      #mb-picker{border:1px solid var(--mb-border);background:var(--mb-surface);border-radius:10px;padding:12px;width:min(640px,calc(100% - 20px));max-height:calc(100dvh - 20px);overflow:hidden}
+      #mb-picker[open]{display:flex;flex-direction:column}
       #mb-picker::backdrop{background:#262c2459}
       .mb-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
       #mb-picker h2{margin:0;font-size:18px}
       #mb-picker nav{margin:7px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
       #mb-picker nav button{padding-inline:3px;font-size:12px}
       #mb-picker p{margin:5px 0;color:var(--mb-muted);font-size:12px}
-      #mb-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:6px 0}
+      #mb-cards{--mb-thumb-height:clamp(34px,13vh,92px);--mb-card-height:calc(var(--mb-thumb-height) + 32px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-content:start;gap:5px;margin:6px 0 0;min-height:0;max-height:calc(3.75 * (var(--mb-card-height) + 5px) - 5px);overflow:auto;overscroll-behavior:contain}
       #mb-cards button{min-width:0;padding:3px;display:grid;gap:3px;font-size:12px}
+      #mb-cards .mb-level-card{min-height:var(--mb-card-height)}
+      #mb-cards button:focus-visible{outline-offset:-2px}
       #mb-cards button[aria-current=true]{border-color:var(--mb-accent)}
-      #mb-cards .mb-thumb{position:relative;display:block;height:clamp(34px,13vh,92px);background:var(--mb-recess);border-radius:3px}
+      #mb-cards > a{grid-column:span 4;align-self:center}
+      #mb-cards .mb-thumb{position:relative;display:block;height:var(--mb-thumb-height);background:var(--mb-recess);border-radius:3px}
       .mb-thumb canvas{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain;image-rendering:pixelated}
       .mb-label{display:flex;align-items:center;justify-content:center;gap:2px;min-height:21px}
       .mb-check{display:grid;place-items:center;flex:none;width:14px;height:14px;border-radius:50%;background:#28603d;color:white;font-size:11px;line-height:1;font-weight:700}
-      #mb-page{justify-content:center}
       #mb-message{position:absolute;bottom:8px;left:8px;margin:0;padding:5px 7px;background:var(--mb-surface);border:1px solid var(--mb-border);border-radius:4px;pointer-events:none}
       @media(orientation:portrait){
         #mb-stage{inset:env(safe-area-inset-top) env(safe-area-inset-right) calc(56px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
         #mb-controls{inset:auto 0 0;width:auto;grid-template:1fr/repeat(4,minmax(0,1fr));height:calc(56px + env(safe-area-inset-bottom));padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));border-left:0;border-top:1px solid var(--mb-border)}
-        #mb-cards .mb-thumb{height:clamp(39px,8vh,64px)}
+        #mb-cards{--mb-thumb-height:clamp(39px,8vh,64px)}
       }
       @media(orientation:landscape) and (max-height:390px){
-        #mb-picker{padding:7px}
-        #mb-picker button,#mb-picker select{min-height:34px}
-        #mb-cards .mb-thumb{height:clamp(34px,11vh,65px)}
+        #mb-picker{padding:5px}
+        #mb-picker button{min-height:34px}
+        #mb-picker nav{margin:4px 0}
+        #mb-picker p{margin:2px 0}
+        #mb-cards{--mb-thumb-height:clamp(18px,calc(20dvh - 46px),34px);margin-top:3px}
       }
     `;
     document.head.append(style);
@@ -317,9 +322,7 @@
       unlock:"M5 11h14v10H5zM8 11V7a4 4 0 0 1 7-2",
       drag:"M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3",
       size:"M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M9 15l6-6",
-      close:"m6 6 12 12M18 6 6 18",
-      previous:"m15 6-6 6 6 6",
-      next:"m9 6 6 6-6 6"
+      close:"m6 6 12 12M18 6 6 18"
     };
     function button(parent, text, action, attrs, icon) {
       const element = add("button", parent, {type:"button", ...attrs});
@@ -380,18 +383,12 @@
     const tabs = add("nav", dialog, {"aria-label":"Choose a Microban collection"});
     const details = add("p", dialog, {role:"status"});
     const cards = add("div", dialog, {id:"mb-cards"});
-    const pagination = add("div", dialog, {id:"mb-page", class:"mb-row"});
-    const prev = button(pagination, "", () => navigatePage(page - 1), {"aria-label":"Previous", title:"Previous page"}, "previous");
-    const selectPage = add("select", pagination, {"aria-label":"Page number"});
-    const next = button(pagination, "", () => navigatePage(page + 1), {"aria-label":"Next", title:"Next page"}, "next");
-    selectPage.onchange = () => navigatePage(Number(selectPage.value));
 
     let zoom = 1;
     let offsetX = 0;
     let offsetY = 0;
     let boardBounds = null;
     let part = game;
-    let page = 0;
     let selected = null;
     let switching = false;
     let awaitingAdvance = false;
@@ -406,6 +403,12 @@
     let settledPaint = null;
     let lastAutoUndo = null;
     const previewCache = new Map();
+    const visiblePreviews = new IntersectionObserver(entries => {
+      for (const {target, isIntersecting} of entries) {
+        if (!isIntersecting) target.replaceChildren();
+        else if (target.isConnected && !target.firstChild) thumbnail(target, selected[Number(target.dataset.index)]);
+      }
+    }, {root:cards, rootMargin:"80px 0px"});
     const padSizes = [{label:"Small", pixels:136}, {label:"Medium", pixels:158}, {label:"Large", pixels:198}];
     const settings = {visible:false, locked:false, size:1, portrait:[1, 1], landscape:[1, 1], ...read("pad", {})};
     if (!Number.isInteger(settings.size) || !padSizes[settings.size]) settings.size = 1;
@@ -980,21 +983,22 @@
     }
 
     function drawPicker() {
-      const start = page * 10;
+      const scrollTop = cards.scrollTop;
       const count = selected.filter(entry => read(completedKey(part, entry.index), false)).length;
       details.textContent = `${count} / ${selected.length} completed`;
+      visiblePreviews.disconnect();
       cards.replaceChildren();
-      selected.slice(start, start + 10).forEach((entry, i) => {
+      selected.forEach((entry, i) => {
         const card = button(cards, "", () => {
           const choice = part;
           dialog.close();
           if (choice === game && levels.length) startLevel(entry.index);
           else switchGame(choice, entry.index);
-        });
+        }, {class:"mb-level-card"});
         if (part === game && entry.index === Number(engine.curlevel)) card.setAttribute("aria-current", "true");
-        const preview = add("span", card, {class:"mb-thumb"});
-        thumbnail(preview, entry);
-        const number = start + i + 1;
+        const preview = add("span", card, {class:"mb-thumb", "data-index":i});
+        visiblePreviews.observe(preview);
+        const number = i + 1;
         const completed = read(completedKey(part, entry.index), false);
         card.setAttribute("aria-label", `Level ${number}${completed ? ", completed" : ""}`);
         const label = add("span", card, {class:"mb-label", text:String(number)});
@@ -1002,18 +1006,7 @@
           add("span", label, {class:"mb-check", "aria-hidden":"true", text:"✓"});
         }
       });
-      const pages = Math.ceil(selected.length / 10);
-      selectPage.replaceChildren(...Array.from({length:pages}, (_, i) => new Option(`${i + 1} / ${pages}`, i)));
-      selectPage.value = page;
-      pagination.hidden = false;
-      prev.disabled = page === 0;
-      next.disabled = page + 1 === pages;
-    }
-    function navigatePage(to) {
-      if (!selected || to < 0 || to >= Math.ceil(selected.length / 10)) return;
-      page = to;
-      drawPicker();
-      selectPage.focus();
+      cards.scrollTop = scrollTop;
     }
     function clearPending() {
       pending?.abort();
@@ -1021,13 +1014,13 @@
       frame?.remove();
       frame = null;
     }
-    async function selectPart(index, initial) {
+    async function selectPart(index, revealCurrent = false) {
       clearPending();
       part = index;
-      page = initial;
       selected = null;
+      visiblePreviews.disconnect();
       cards.replaceChildren();
-      pagination.hidden = true;
+      cards.scrollTop = 0;
       details.textContent = "Loading original levels…";
       for (const [i, tab] of Array.from(tabs.children).entries()) tab.setAttribute("aria-pressed", String(i === index));
       const request = new AbortController();
@@ -1049,25 +1042,24 @@
           previewCache.set(index, previews);
         }
         selected = previewCache.get(index);
-        page = clamp(page, 0, Math.ceil(selected.length / 10) - 1);
         drawPicker();
+        if (revealCurrent) cards.querySelector('[aria-current="true"]')?.scrollIntoView({block:"center"});
       } catch (error) {
         if (request.signal.aborted) return;
         details.textContent = "The original game could not load.";
-        button(cards, "Retry", () => selectPart(index, initial));
+        button(cards, "Retry", () => selectPart(index, revealCurrent));
         add("a", cards, {href:sourceURL(index), text:"Open original game"});
       } finally {
         if (pending === request) clearPending();
       }
     }
-    packs.forEach(({label}, i) => button(tabs, `Microban ${label}`, () => selectPart(i, 0)));
+    packs.forEach(({label}, i) => button(tabs, `Microban ${label}`, () => selectPart(i)));
     function openPicker() {
       if (dialog.open || switching) return;
       finishAutoRoute();
       clearBoardSelection();
-      const ordinal = levels.findIndex(({index}) => index === Number(engine.curlevel));
       dialog.showModal();
-      selectPart(game, Math.floor(Math.max(0, ordinal) / 10));
+      selectPart(game, true);
     }
     dialog.addEventListener("close", clearPending);
     window.addEventListener("storage", event => {
