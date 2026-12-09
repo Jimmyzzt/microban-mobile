@@ -273,7 +273,7 @@
       #mb-picker::backdrop{background:#262c2459}
       #mb-picker-heading{display:flex;align-items:center;gap:8px}
       #mb-picker h2{margin:0;font-size:16px;line-height:1.2}
-      #mb-picker-heading p{flex:1;margin:0;color:var(--mb-muted);font-size:12px}
+      #mb-picker-heading p{flex:1;min-width:0;margin:0;color:var(--mb-muted);font-size:12px;line-height:1.15}
       #mb-picker-heading button{flex:none;width:32px;min-height:28px;padding:0;background:transparent;border:0;border-radius:0}
       @media(hover:hover){
         #mb-picker-heading button:hover{background:#e8aaa6}
@@ -281,7 +281,7 @@
       #mb-picker nav{margin-top:2px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
       #mb-picker nav button{min-height:24px;padding:2px 0 3px;font-size:clamp(10px,3vw,12px);line-height:1.2;white-space:nowrap;background:transparent;border:0;border-bottom:1px solid var(--mb-border);border-radius:0}
       #mb-picker nav button[aria-pressed=true]{color:var(--mb-accent);font-weight:600;box-shadow:inset 0 -2px var(--mb-accent)}
-      #mb-cards{--mb-thumb-height:clamp(34px,13vh,92px);--mb-card-height:calc(var(--mb-thumb-height) + 32px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-content:start;gap:5px;margin:3px 0 0;min-height:0;max-height:calc(3.75 * (var(--mb-card-height) + 5px) - 5px);overflow:auto;overscroll-behavior:contain}
+      #mb-cards{--mb-thumb-height:clamp(34px,13vh,92px);--mb-card-height:calc(var(--mb-thumb-height) + 32px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-content:start;gap:5px;margin:3px 0 0;min-height:0;height:calc(3.75 * (var(--mb-card-height) + 5px) - 5px);overflow:auto;overscroll-behavior:contain}
       #mb-cards button{min-width:0;padding:3px;display:grid;gap:3px;font-size:12px}
       #mb-cards .mb-level-card{min-height:var(--mb-card-height)}
       #mb-cards button[aria-current=true]{outline:1px solid var(--mb-accent);outline-offset:-2px}
@@ -1022,7 +1022,7 @@
       visiblePreviews.disconnect();
       cards.replaceChildren();
       cards.scrollTop = 0;
-      details.textContent = "Loading original levels…";
+      details.textContent = "Loading levels…";
       for (const [i, tab] of Array.from(tabs.children).entries()) tab.setAttribute("aria-pressed", String(i === index));
       const request = new AbortController();
       pending = request;
@@ -1047,7 +1047,7 @@
         if (revealCurrent) cards.querySelector('[aria-current="true"]')?.scrollIntoView({block:"center"});
       } catch (error) {
         if (request.signal.aborted) return;
-        details.textContent = "The original game could not load.";
+        details.textContent = "Could not load levels.";
         button(cards, "Retry", () => selectPart(index, revealCurrent));
         add("a", cards, {href:sourceURL(index), text:"Open original game"});
       } finally {
@@ -1062,6 +1062,19 @@
       dialog.showModal();
       selectPart(game, true);
     }
+    function isPickerBackdrop(event) {
+      if (event.target !== dialog) return false;
+      const {left, top, right, bottom} = dialog.getBoundingClientRect();
+      return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+    }
+    let pressedBackdrop = false;
+    dialog.addEventListener("pointerdown", event => {
+      pressedBackdrop = isPickerBackdrop(event);
+    });
+    dialog.addEventListener("click", event => {
+      if (pressedBackdrop && isPickerBackdrop(event)) dialog.close();
+      pressedBackdrop = false;
+    });
     dialog.addEventListener("close", clearPending);
     window.addEventListener("storage", event => {
       if (dialog.open && selected && event.key?.startsWith(prefix + "complete:")) drawPicker();
