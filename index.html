@@ -25,6 +25,7 @@
     <canvas id="gameCanvas" aria-label="Game board"></canvas>
     <svg id="mb-box-guide" aria-hidden="true" hidden>
       <path id="mb-reachable" fill="#29725b" fill-opacity=".72"/>
+      <path id="mb-crossing" fill="none" stroke="#7655a8" stroke-width="2.5"/>
       <path id="mb-goals" fill="#e1a31b" stroke="#63420c" stroke-width="1.5"/>
       <rect id="mb-selected-box" fill="none" stroke="#20604d" stroke-width="2.5" rx="3"/>
       <path id="mb-box-options" fill="none" stroke="#20604d" stroke-width="2.5" stroke-linejoin="round"/>
@@ -119,28 +120,50 @@
     return neighbors;
   }
 
-  function walkingSearch(neighbors, blocked) {
+  function walkingSearch(neighbors, blocked, crossing = null) {
     const cells = blocked.length;
     const walkingQueue = new Int32Array(cells);
     const visited = new Uint32Array(cells);
     const walkedFrom = new Int32Array(cells);
     const walkedDirection = new Uint8Array(cells);
+    const walkedCrossing = crossing && new Array(cells);
     let visit = 0;
     function walk(from, box, target = -1) {
       visit++;
       walkingQueue[0] = from;
       visited[from] = visit;
       let end = 1;
-      for (let head = 0; head < end; head++) {
-        const tile = walkingQueue[head];
-        if (tile === target) return;
-        for (let dir = 0; dir < 4; dir++) {
-          const next = neighbors[tile * 4 + dir];
-          if (next < 0 || next === box || blocked[next] || visited[next] === visit) continue;
-          visited[next] = visit;
-          walkedFrom[next] = tile;
-          walkedDirection[next] = dir;
-          walkingQueue[end++] = next;
+      for (let head = 0, scanned = 0; head < end;) {
+        while (head < end) {
+          const tile = walkingQueue[head++];
+          if (tile === target) return;
+          for (let dir = 0; dir < 4; dir++) {
+            const next = neighbors[tile * 4 + dir];
+            if (next < 0 || next === box || blocked[next] || visited[next] === visit) continue;
+            visited[next] = visit;
+            walkedFrom[next] = tile;
+            walkedDirection[next] = dir;
+            if (crossing) walkedCrossing[next] = null;
+            walkingQueue[end++] = next;
+          }
+        }
+        if (!crossing) break;
+        // Walk everywhere possible before trying another temporary box move.
+        const walked = end;
+        while (scanned < walked) {
+          const tile = walkingQueue[scanned++];
+          for (let dir = 0; dir < 4; dir++) {
+            const crate = neighbors[tile * 4 + dir];
+            if (crate < 0 || !blocked[crate]) continue;
+            const exit = neighbors[crate * 4 + dir];
+            if (exit < 0 || exit === box || blocked[exit] || visited[exit] === visit) continue;
+            const steps = crossing(crate, dir, box);
+            if (!steps) continue;
+            visited[exit] = visit;
+            walkedFrom[exit] = tile;
+            walkedCrossing[exit] = steps;
+            walkingQueue[end++] = exit;
+          }
         }
       }
     }
@@ -149,14 +172,46 @@
       walk(from, box, target);
       if (!reached(target)) return null;
       const steps = [];
-      for (let tile = target; tile !== from; tile = walkedFrom[tile]) steps.push(walkedDirection[tile]);
+      for (let tile = target; tile !== from; tile = walkedFrom[tile]) {
+        steps.push(walkedCrossing?.[tile] ?? walkedDirection[tile]);
+      }
       return steps.reverse();
     }
     return {walk, reached, route};
   }
 
-  function planBoxPushes(neighbors, blocked, player, origin, winningTile = -1, requestedTile = -1) {
-    const search = walkingSearch(neighbors, blocked);
+  function crossingSearch({neighbors, crates, goals}, blocked, openGoals) {
+    const floor = blocked.slice();
+    const walkAround = walkingSearch(neighbors, floor);
+    return (crate, dir, box) => {
+      if (!crates.has(crate)) return null;
+      const back = (dir + 2) % 4;
+      const wouldWin = !goals.has(crate) && openGoals.length === (goals.has(box) ? 2 : 1);
+      floor[crate] = 0;
+      if (box >= 0) floor[box] = 1;
+      let route = null;
+      let actor = crate;
+      let temporary = neighbors[crate * 4 + dir];
+      for (let pushes = 1; temporary >= 0 && !floor[temporary]; pushes++) {
+        if (wouldWin && openGoals.includes(temporary)) break;
+        const farSide = neighbors[temporary * 4 + dir];
+        if (farSide < 0 || floor[farSide]) break;
+        const around = walkAround.route(actor, farSide, temporary);
+        if (around) {
+          route = [...Array(pushes).fill(dir), ...around, ...Array(pushes).fill(back)];
+          break;
+        }
+        actor = temporary;
+        temporary = farSide;
+      }
+      floor[crate] = 1;
+      if (box >= 0) floor[box] = 0;
+      return route;
+    };
+  }
+
+  function planBoxPushes(neighbors, blocked, player, origin, winningTile = -1, requestedTile = -1, crossing = null) {
+    const search = walkingSearch(neighbors, blocked, crossing);
     // Each push leaves the player at the box's previous tile. The box tile
     // and incoming direction are enough to describe the next search state.
     const initial = neighbors.length;
@@ -219,6 +274,7 @@
     const stage = renderSurface.parentElement;
     const boxGuide = document.querySelector("#mb-box-guide");
     const reachablePath = document.querySelector("#mb-reachable");
+    const crossingPath = document.querySelector("#mb-crossing");
     const goalsPath = document.querySelector("#mb-goals");
     const selectedBox = document.querySelector("#mb-selected-box");
     const boxOptions = document.querySelector("#mb-box-options");
@@ -399,6 +455,7 @@
     let frame = null;
     let messageTimer;
     let boxSelection = null;
+    let playerSelection = null;
     let targetSelection = null;
     let autoRoute = null;
     let sampledRoutes = false;
@@ -545,13 +602,14 @@
 
     function clearBoardSelection() {
       boxSelection = null;
+      playerSelection = null;
       if (targetSelection?.frame) cancelAnimationFrame(targetSelection.frame);
       targetSelection = null;
       boxGuide.toggleAttribute("hidden", true);
     }
 
     function drawBoxGuide() {
-      if (!boxSelection && !targetSelection) return;
+      if (!boxSelection && !targetSelection && !playerSelection) return;
       const {height} = engine.level;
       const {cellwidth:w, cellheight:h, xoffset:left, yoffset:top} = engine;
       const radius = Math.min(w, h) * .19;
@@ -561,8 +619,10 @@
       selectedBox.toggleAttribute("hidden", !boxSelection);
       selectedDestination.toggleAttribute("hidden", !targetSelection);
       const marks = [];
+      const crossings = [];
       const goals = [];
       const options = [];
+      const dot = (cx, cy) => `M${cx - radius},${cy}a${radius},${radius} 0 1 0 ${2 * radius},0a${radius},${radius} 0 1 0 ${-2 * radius},0Z`;
       if (boxSelection) {
         for (const tile of boxSelection.destinations.keys()) {
           const cx = x(tile) + w / 2;
@@ -570,13 +630,20 @@
           if (boxSelection.board.goals.has(tile)) {
             goals.push(`M${cx} ${cy - radius}l${radius} ${radius}l${-radius} ${radius}l${-radius} ${-radius}z`);
           } else {
-            marks.push(`M${cx - radius} ${cy}a${radius} ${radius} 0 1 0 ${2 * radius} 0a${radius} ${radius} 0 1 0 ${-2 * radius} 0`);
+            marks.push(dot(cx, cy));
           }
         }
         selectedBox.setAttribute("x", x(boxSelection.origin) + 2);
         selectedBox.setAttribute("y", y(boxSelection.origin) + 2);
         selectedBox.setAttribute("width", w - 4);
         selectedBox.setAttribute("height", h - 4);
+      } else if (playerSelection) {
+        const {board, ordinary, withCrossing} = playerSelection;
+        for (let tile = 0; tile < board.blocked.length; tile++) {
+          if (tile === board.actor || !withCrossing.reached(tile)) continue;
+          const markers = ordinary.reached(tile) ? marks : crossings;
+          markers.push(dot(x(tile) + w / 2, y(tile) + h / 2));
+        }
       } else {
         const {destination, routes} = targetSelection;
         selectedDestination.setAttribute("cx", x(destination) + w / 2);
@@ -587,6 +654,7 @@
         }
       }
       reachablePath.setAttribute("d", marks.join(""));
+      crossingPath.setAttribute("d", crossings.join(""));
       goalsPath.setAttribute("d", goals.join(""));
       boxOptions.setAttribute("d", options.join(""));
       boxGuide.removeAttribute("hidden");
@@ -623,12 +691,13 @@
         playerId:player.id, crateId:crate.id};
     }
 
-    function planFromBox(board, box, destination) {
+    function planFromBox(board, box, destination, allowCrossing = false) {
       const blocked = board.blocked.slice();
       blocked[box] = 0;
       const openGoals = board.goals.has(box) ? [...board.openGoals, box] : board.openGoals;
       const winningTile = openGoals.length === 1 ? openGoals[0] : -1;
-      return planBoxPushes(board.neighbors, blocked, board.actor, box, winningTile, destination);
+      const crossing = allowCrossing ? crossingSearch(board, blocked, openGoals) : null;
+      return planBoxPushes(board.neighbors, blocked, board.actor, box, winningTile, destination, crossing);
     }
 
     function tapBoard(clientX, clientY) {
@@ -645,16 +714,30 @@
         beginAutoRoute(targetSelection.board, selectedRoute, tile);
         return;
       }
+      if (playerSelection && tile >= 0 && tile !== playerSelection.board.actor && playerSelection.withCrossing.reached(tile)) {
+        const {board, withCrossing} = playerSelection;
+        beginAutoRoute(board, withCrossing.route(board.actor, tile));
+        return;
+      }
       const previousBox = boxSelection?.origin;
-      const wasSelecting = Boolean(boxSelection || targetSelection);
+      const allowCrossing = Boolean(playerSelection);
+      const wasSelecting = Boolean(boxSelection || targetSelection || playerSelection);
       clearBoardSelection();
       if (tile < 0 || tile === previousBox) return;
       const board = readBoard();
       if (!board) return;
       if (board.crates.has(tile)) {
-        boxSelection = {...planFromBox(board, tile), origin:tile, board};
+        boxSelection = {...planFromBox(board, tile, undefined, allowCrossing), origin:tile, board};
         drawBoxGuide();
         if (!boxSelection.destinations.size) notify("This box cannot be moved.");
+      } else if (tile === board.actor && !allowCrossing) {
+        const ordinary = walkingSearch(board.neighbors, board.blocked);
+        const crossing = crossingSearch(board, board.blocked, board.openGoals);
+        const withCrossing = walkingSearch(board.neighbors, board.blocked, crossing);
+        ordinary.walk(board.actor, -1);
+        withCrossing.walk(board.actor, -1);
+        playerSelection = {board, ordinary, withCrossing};
+        drawBoxGuide();
       } else if (!wasSelecting && !board.blocked[tile]) {
         const route = walkingSearch(board.neighbors, board.blocked).route(board.actor, tile);
         if (route?.length) beginAutoRoute(board, route);
@@ -755,10 +838,40 @@
       if (run.step === route.length) engine.checkWin();
     }
 
+    function playCrossing(run, steps) {
+      // A crossing must finish with its temporary box back in place before
+      // another input or animation frame can interrupt the route.
+      const before = engine.backupLevel();
+      const crate = run.neighbors[run.actor * 4 + steps[0]];
+      let actor = run.actor;
+      let restored = false;
+      try {
+        for (const dir of steps) {
+          actor = run.neighbors[actor * 4 + dir];
+          engine.processInput(dir);
+          engine.backups.length = 0;
+          if (!canMove() || !engine.level.getCell(actor).get(run.playerId)) return false;
+        }
+        restored = engine.level.getCell(crate).get(run.crateId);
+      } finally {
+        if (!restored) {
+          engine.restoreLevel(before, true);
+          if (engine.winning) clearCompletion();
+          engine.redraw();
+        }
+        engine.backups.length = 0;
+      }
+      if (!restored) return false;
+      run.actor = actor;
+      run.changed = true;
+      return true;
+    }
+
     function beginAutoRoute(board, route, box = -1) {
       clearBoardSelection();
       const {actor, neighbors, playerId, crateId} = board;
-      const sampled = sampledRoutes && route.length >= (engine.level.n_tiles >= 400 ? 30 : 160);
+      const sampled = sampledRoutes && route.length >= (engine.level.n_tiles >= 400 ? 30 : 160)
+        && !route.some(Array.isArray);
       const run = {
         actor, neighbors, playerId, crateId, step:0, box, sampled, changed:false,
         history:engine.backups, before:engine.backupLevel()
@@ -793,6 +906,15 @@
             const deadline = performance.now() + 6;
             while (run.step < end && canMove()) {
               const dir = route[run.step++];
+              if (Array.isArray(dir)) {
+                if (!playCrossing(run, dir)) {
+                  finishAutoRoute();
+                  notify("Crossing stopped.");
+                  break;
+                }
+                if (performance.now() >= deadline) break;
+                continue;
+              }
               const actor = run.neighbors[run.actor * 4 + dir];
               const box = run.box >= 0 && actor === run.box ? run.neighbors[run.box * 4 + dir] : run.box;
               engine.processInput(dir);
